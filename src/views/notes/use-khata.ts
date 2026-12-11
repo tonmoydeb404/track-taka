@@ -42,7 +42,8 @@ export function eligiblePaisa(row: KhataRow): number | null {
   return paisa !== null && paisa > 0 ? paisa : null
 }
 
-function hasContent(row: KhataRow): boolean {
+/** True when a row holds anything worth keeping. */
+export function hasContent(row: KhataRow): boolean {
   return row.note.trim() !== "" || row.amount.trim() !== ""
 }
 
@@ -53,6 +54,9 @@ export function useKhata() {
   const [overlay, setOverlay] = useState<Record<string, KhataRow>>({})
   const overlayRef = useRef<Record<string, KhataRow>>({})
   const draftFlight = useRef<Promise<NoteDoc | null> | null>(null)
+  /** Mirrors `draftFlight` for the view (the trailing "next row" stays
+      visible while a commit is being written). */
+  const [isCommitting, setIsCommitting] = useState(false)
 
   const patchTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const dirtyRows = useRef(new Set<string>())
@@ -142,6 +146,7 @@ export function useKhata() {
     const draft = overlayRef.current[DRAFT_ID]
     if (!draft || !hasContent(draft)) return Promise.resolve(null)
     setRow(DRAFT_ID, null)
+    setIsCommitting(true)
     const flight = (async () => {
       try {
         return await add({ note: draft.note, amount: draft.amount })
@@ -156,6 +161,7 @@ export function useKhata() {
     // swallowed by this resolved promise and the line would never save.
     const tracked = flight.finally(() => {
       if (draftFlight.current === tracked) draftFlight.current = null
+      setIsCommitting(false)
     })
     tracked.catch(() => {}) // fire-and-forget callers must not warn globally
     draftFlight.current = tracked
@@ -238,6 +244,8 @@ export function useKhata() {
     error: notesQuery.error,
     rows,
     changeRow,
+    /** True while a draft commit is being written (keeps the next row up). */
+    isCommitting,
     flushDraft,
     flushRow,
     deleteRow,

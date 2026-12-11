@@ -133,6 +133,7 @@ export function KhataPage() {
               eligibleCount={khata.eligibleCount}
               eligibleTotal={khata.eligibleTotal}
               hasAnyContent={hasAnyContent}
+              isCommitting={khata.isCommitting}
               onChangeRow={khata.changeRow}
               onDeleteRow={(id) => void handleDelete(id)}
               onRecordRow={(id) => void handleRecord(id)}
