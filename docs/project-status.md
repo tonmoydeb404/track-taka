@@ -288,3 +288,82 @@ The data layer was already offline-first (RxDB over IndexedDB); this change make
   populated, then server stopped and reload still opened the app shell (both `/` and
   `/dashboard`), and never-visited routes showed the offline page.
 - Release 3.1.0 in `src/lib/release-notes.ts` (package version bumped).
+
+---
+
+## 8. Supabase auth + cloud sync (2026-12-11)
+
+Google-only, **optional** login with RxDB cloud replication. The app works fully
+signed out; nothing changed for existing local-only users (same DB name, no gate).
+
+### Design decisions
+
+- **Backend**: Supabase (chosen over Firebase — Postgres + RLS fits the relational
+  collections and financial data auditing; the official free `replication-supabase`
+  plugin ships in rxdb@17.6.0).
+- **One local DB stays** (`track-taka` / `track-taka-dev`) — the device's DB. No
+  per-user namespacing: sign-out keeps local data (offline-safe), and the merge
+  dialog handles the only risky case (different Google account).
+- **Merge on sign-in** is RxDB-native: replication treats all pre-existing local
+  docs as pending pushes (local-only data uploads on first sign-in) and pulls cloud
+  rows down; union by document id. Budgets reconcile across devices (composite id
+  `categoryId|month`). Same-id conflicts (settings doc, budget rows) resolve
+  **last-write-wins on `updatedAt`** via a custom collection conflictHandler
+  (`lib/db/conflict.ts`).
+- **"Start fresh with this account"** (merge dialog) hard-resets the local IndexedDB
+  (`resetDatabase()`, no tombstones) then reloads — a soft-delete wipe would push
+  tombstones into the *new* account's cloud tables.
+- Conflict/replication tables: PK `(user_id, id)` (settings id is always "main"),
+  `_modified timestamptz` set by trigger (the plugin never sends it), `_deleted
+  boolean` soft deletes, `user_id uuid default auth.uid()` + RLS `owner_full_access`.
+  No FKs between tables — replication pushes run in parallel, so a transaction row
+  may arrive before its account row.
+
+### Code layout
+
+- `supabase/schema.sql` — five tables, triggers (`set_row_modified`, budget id),
+  RLS, grants, pull indexes, realtime publication. **Run in the Supabase SQL editor.**
+- `src/lib/auth/` — `client.ts` (singleton, PKCE, `detectSessionInUrl: false`), 
+  `sign-in.ts` (sets POST_LOGIN / PENDING_MERGE flags before the redirect),
+  `provider.tsx` (`AuthProvider` in the root layout; owns post-sign-in orchestration:
+  start sync, or open the merge dialog via `?sync-merge=<prev-account>` URL param).
+- `src/lib/db/replication.ts` — `startSync/stopSync` (five `replicateSupabase()`
+  instances, pull modifiers strip `user_id` + budget `id`), sync status store,
+  `getLocalDataCounts()`. `resetDatabase()` added to `database.ts`.
+- `/auth/callback` page — explicit `exchangeCodeForSession` (strict mode guarded);
+  navigation after success is owned by the AuthProvider.
+- Sign-in surfaces: onboarding step 3, Settings → Account (new route), desktop
+  sidebar, mobile More sheet. `SyncStatus` now shows real replication state
+  (synced / syncing / sync error / offline) when signed in.
+- Merge dialog: `components/auth/sync-merge-dialog.tsx`, URL-param modal, back-button
+  dismissal defaults to merge.
+- Sign-out dialog: `components/auth/sign-out-dialog.tsx` (Settings → Account) — asks
+  "Keep & log out" or "Delete & log out" before signing out. Delete hard-resets the
+  local database (no tombstones reach the cloud) after stopping sync, then signs out
+  and reloads; the cloud copy always survives, so signing back in restores it.
+
+### Env + setup (done 2026-12-11, via Supabase CLI)
+
+1. `.env.local` (git-ignored): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` (substituted into `supabase/config.jsonc`
+   via `env()`; the secret is never committed).
+2. Schema applied with `supabase db push --remote` (tracked migration
+   `20261211111947_cloud_sync_schema.sql`). Supabase project: "Track Taka",
+   ref `njxbymnfcdpycqvnmenr`; CLI linked (`supabase/config.jsonc`).
+3. Google OAuth client "Track Taka Web" created in GCP project `track-taka-404`
+   (Google Auth Platform branding: External audience; redirect URI
+   `https://njxbymnfcdpycqvnmenr.supabase.co/auth/v1/callback`).
+4. Google provider enabled + `http://localhost:3000/auth/callback` redirect added via
+   `supabase config pull/push --yes` (config-as-code — future provider changes go
+   through `supabase/config.jsonc`, not the dashboard). Verified live via
+   `/auth/v1/settings` (`external.google: true`).
+
+### Verification
+
+- `tsc --noEmit`, `lint` (0 errors; the pre-existing benign TanStack warning),
+  `prettier`, 26 vitest tests, `next build` — all pass.
+- **Not yet browser-verified against a live project** (needs the env keys): the
+  full matrix — first sign-in upload of pre-existing local data, two-device
+  realtime merge, same-account re-login (no dialog), different-account login
+  (dialog), offline edits → auto-sync on reconnect, sign-out keeps local data,
+  PWA start while signed in offline.
