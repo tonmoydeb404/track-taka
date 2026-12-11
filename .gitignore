@@ -30,6 +30,8 @@ pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# the template documents the required variables and is safe to commit
+!.env.example
 
 # vercel
 .vercel
