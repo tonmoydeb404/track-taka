@@ -1,21 +1,98 @@
 "use client"
 
-import { Cloud, CloudOff } from "lucide-react"
+import {
+  Cloud,
+  CloudCheck,
+  CloudOff,
+  Loader,
+  TriangleAlert,
+} from "lucide-react"
 
-import { useOnline } from "@/components/layout/use-online"
+import { useAuth } from "@/lib/auth"
 import { cn } from "@/lib/utils"
+
+import { useOnline } from "./use-online"
+import { useSyncStatus } from "./use-sync-status"
 
 interface SyncStatusProps {
   className?: string
 }
 
 /**
- * Honest save indicator: the app is local-first, so every change is stored on
- * this device immediately. There is no cloud sync yet.
+ * Honest data-safety indicator. Signed out: everything lives on this device.
+ * Signed in: cloud replication is on — offline changes queue locally and
+ * sync when the connection returns; errors retry automatically.
  */
 export function SyncStatus({ className }: SyncStatusProps) {
+  const auth = useAuth()
   const online = useOnline()
-  const Icon = online ? Cloud : CloudOff
+  const sync = useSyncStatus()
+
+  if (auth.status !== "signed-in") {
+    const Icon = online ? Cloud : CloudOff
+    return (
+      <div
+        className={cn(
+          "inline-flex items-center gap-1.5 text-xs text-muted-foreground",
+          className
+        )}
+        role="status"
+      >
+        <Icon
+          className={cn("h-3.5 w-3.5", online ? "text-income" : "text-expense")}
+          aria-hidden="true"
+        />
+        <span>
+          {online ? "Saved on this device" : "Offline · saved on this device"}
+        </span>
+      </div>
+    )
+  }
+
+  if (!online) {
+    return (
+      <div
+        className={cn(
+          "inline-flex items-center gap-1.5 text-xs text-muted-foreground",
+          className
+        )}
+        role="status"
+      >
+        <CloudOff className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Offline · changes will sync later</span>
+      </div>
+    )
+  }
+
+  if (sync.phase === "error") {
+    return (
+      <div
+        className={cn(
+          "inline-flex items-center gap-1.5 text-xs text-expense",
+          className
+        )}
+        role="status"
+      >
+        <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Sync error · retrying</span>
+      </div>
+    )
+  }
+
+  if (sync.phase === "syncing") {
+    return (
+      <div
+        className={cn(
+          "inline-flex items-center gap-1.5 text-xs text-muted-foreground",
+          className
+        )}
+        role="status"
+      >
+        <Loader className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        <span>Syncing…</span>
+      </div>
+    )
+  }
 
   return (
     <div
@@ -25,13 +102,8 @@ export function SyncStatus({ className }: SyncStatusProps) {
       )}
       role="status"
     >
-      <Icon
-        className={cn("h-3.5 w-3.5", online ? "text-income" : "text-expense")}
-        aria-hidden="true"
-      />
-      <span>
-        {online ? "Saved on this device" : "Offline · saved on this device"}
-      </span>
+      <CloudCheck className="h-3.5 w-3.5 text-income" aria-hidden="true" />
+      <span>Synced</span>
     </div>
   )
 }

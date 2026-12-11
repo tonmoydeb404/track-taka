@@ -8,6 +8,7 @@ import { getRxStorageDexie } from "rxdb/plugins/storage-dexie"
 import { wrappedValidateAjvStorage } from "rxdb/plugins/validate-ajv"
 import { RxDBMigrationSchemaPlugin } from "rxdb/plugins/migration-schema"
 
+import { lastWriteWins } from "./conflict"
 import {
   accountSchema,
   budgetSchema,
@@ -66,13 +67,25 @@ async function create(): Promise<AppDatabase> {
     ignoreDuplicate: process.env.NODE_ENV !== "production",
   })
 
+  // The conflict handler runs when the same document changed on two devices;
+  // last-write-wins on updatedAt (see conflict.ts).
   await db.addCollections({
-    accounts: { schema: accountSchema },
-    transactions: { schema: transactionSchema },
-    budgets: { schema: budgetSchema },
-    notes: { schema: noteSchema },
+    accounts: {
+      schema: accountSchema,
+      conflictHandler: lastWriteWins<AccountDoc>(),
+    },
+    transactions: {
+      schema: transactionSchema,
+      conflictHandler: lastWriteWins<TransactionDoc>(),
+    },
+    budgets: {
+      schema: budgetSchema,
+      conflictHandler: lastWriteWins<BudgetDoc>(),
+    },
+    notes: { schema: noteSchema, conflictHandler: lastWriteWins<NoteDoc>() },
     settings: {
       schema: settingsSchema,
+      conflictHandler: lastWriteWins<SettingsDoc>(),
       migrationStrategies: {
         // v0 → v1: stamp `onboardedAt` onto the existing settings doc.
         1: (doc: Omit<SettingsDoc, "onboardedAt">): SettingsDoc => ({
@@ -113,4 +126,30 @@ export function getDatabase(): Promise<AppDatabase> {
     throw error
   })
   return globalRef.__trackTakaDb
+}
+
+/**
+ * Deletes the whole local database and forgets the cached instance. Used by
+ * the account-switch "start fresh" flow: a hard reset never produces
+ * soft-deletes, so nothing leaks into the next account's cloud tables.
+ * Callers must have stopped sync first; the page should be reloaded
+ * afterwards so every provider reopens the fresh database.
+ */
+export async function resetDatabase(): Promise<void> {
+  const existing = globalRef.__trackTakaDb
+  globalRef.__trackTakaDb = undefined
+  if (existing) {
+    const db = await existing
+    await db.close()
+  }
+  if (typeof indexedDB === "undefined") return
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DB_NAME)
+    request.onsuccess = () => resolve()
+    request.onerror = () =>
+      reject(request.error ?? new Error("Couldn't reset the local database"))
+    // Another tab holding the database open must not wedge this forever;
+    // the reload right after picks the fresh state up.
+    request.onblocked = () => resolve()
+  })
 }

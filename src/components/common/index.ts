@@ -1,5 +1,6 @@
 export { AccountIcon, ACCOUNT_ICONS } from "./account-icon"
 export { BrandMark } from "./brand-mark"
+export { LegalDocument, LegalSection } from "./legal-document"
 export {
   CategoryIcon,
   CATEGORY_ICONS,

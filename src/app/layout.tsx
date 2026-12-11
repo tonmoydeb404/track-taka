@@ -4,6 +4,7 @@ import NextTopLoader from "nextjs-toploader"
 
 import { ThemeProvider } from "@/components/layout/theme-provider"
 import { BRAND_BLUE } from "@/lib/brand"
+import { AuthProvider } from "@/lib/auth"
 import { Toaster } from "@/components/ui/sonner"
 // Mounted in the root layout so the module loads on every route: it must be
 // listening before the browser fires `beforeinstallprompt` (see the module
@@ -72,14 +73,16 @@ export default function RootLayout({
           showSpinner={false}
           shadow={false}
         />
-        <ThemeProvider>
-          {children}
-          <Toaster position="top-center" />
-          <PwaInstallDialog />
-          {/* Manual install steps for browsers with no install support. */}
-          <UnsupportedInstallDialog />
-          <ServiceWorkerRegistrar />
-        </ThemeProvider>
+        <AuthProvider>
+          <ThemeProvider>
+            {children}
+            <Toaster position="top-center" />
+            <PwaInstallDialog />
+            {/* Manual install steps for browsers with no install support. */}
+            <UnsupportedInstallDialog />
+            <ServiceWorkerRegistrar />
+          </ThemeProvider>
+        </AuthProvider>
       </body>
     </html>
   )
