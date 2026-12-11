@@ -47,6 +47,10 @@ export function hasContent(row: KhataRow): boolean {
   return row.note.trim() !== "" || row.amount.trim() !== ""
 }
 
+function sameRow(a: KhataRow, b: KhataRow): boolean {
+  return a.note === b.note && a.amount === b.amount
+}
+
 export function useKhata() {
   const notesQuery = useNotes()
   const { add, patch, remove, clearAll, restore } = useNoteActions()
@@ -54,6 +58,8 @@ export function useKhata() {
   const [overlay, setOverlay] = useState<Record<string, KhataRow>>({})
   const overlayRef = useRef<Record<string, KhataRow>>({})
   const draftFlight = useRef<Promise<NoteDoc | null> | null>(null)
+  /** The content the in-flight write is saving, for de-duplication. */
+  const flightContent = useRef<KhataRow | null>(null)
   /** Mirrors `draftFlight` for the view (the trailing "next row" stays
       visible while a commit is being written). */
   const [isCommitting, setIsCommitting] = useState(false)
@@ -119,7 +125,8 @@ export function useKhata() {
     [docsById, patch, setRow]
   )
 
-  // Leaving the page writes pending edits straight away.
+  // Leaving the page writes pending edits straight away — patched rows and
+  // the draft line alike (tapping a nav link never blurs inputs on iOS).
   useEffect(() => {
     const timers = patchTimers.current
     const dirty = dirtyRows.current
@@ -131,40 +138,62 @@ export function useKhata() {
         if (row) void patch(id, { note: row.note, amount: row.amount })
       }
       dirty.clear()
+      // A half-written line is content too — same rule as pagehide.
+      const draft = overlayRef.current[DRAFT_ID]
+      if (draft && hasContent(draft)) {
+        void add({ note: draft.note, amount: draft.amount }).catch(() => {})
+      }
     }
-  }, [patch])
+  }, [add, patch])
 
   /**
    * Persists the draft row once it has content and returns the new
    * document (null when there was nothing to save). The row leaves the
    * sheet optimistically so Enter feels instant, and comes back if the
-   * write fails. Concurrent calls share one write, so blur + record can
-   * never double-create a row.
+   * write fails. Calls are de-duplicated: while a write is in flight, an
+   * identical draft (blur + record firing together) shares that write, and
+   * a *changed* draft (the next line typed before the write landed) starts
+   * its own, so Enter always saves what is on screen.
    */
   const flushDraft = useCallback((): Promise<NoteDoc | null> => {
-    if (draftFlight.current) return draftFlight.current
     const draft = overlayRef.current[DRAFT_ID]
-    if (!draft || !hasContent(draft)) return Promise.resolve(null)
+    if (draftFlight.current) {
+      // Same content already being written — share the flight.
+      const inFlight = flightContent.current
+      if (
+        !draft ||
+        !hasContent(draft) ||
+        (inFlight && sameRow(draft, inFlight))
+      ) {
+        return draftFlight.current
+      }
+    } else if (!draft || !hasContent(draft)) {
+      return Promise.resolve(null)
+    }
     setRow(DRAFT_ID, null)
     setIsCommitting(true)
+    const content = { ...draft }
     const flight = (async () => {
       try {
-        return await add({ note: draft.note, amount: draft.amount })
+        return await add({ note: content.note, amount: content.amount })
       } catch (error) {
         // Hand the line back — unless a new one is already being written.
         const current = overlayRef.current[DRAFT_ID]
-        if (!current || !hasContent(current)) setRow(DRAFT_ID, draft)
+        if (!current || !hasContent(current)) setRow(DRAFT_ID, content)
         throw error
       }
     })()
     // Forget the flight once it settles, or every later commit would be
     // swallowed by this resolved promise and the line would never save.
     const tracked = flight.finally(() => {
-      if (draftFlight.current === tracked) draftFlight.current = null
+      if (draftFlight.current !== tracked) return
+      draftFlight.current = null
+      flightContent.current = null
       setIsCommitting(false)
     })
     tracked.catch(() => {}) // fire-and-forget callers must not warn globally
     draftFlight.current = tracked
+    flightContent.current = content
     return tracked
   }, [add, setRow])
 
@@ -189,7 +218,12 @@ export function useKhata() {
     async (id: string): Promise<NoteDoc | null> => {
       if (id === DRAFT_ID) {
         setRow(DRAFT_ID, null)
-        return null
+        const flight = draftFlight.current
+        if (!flight) return null
+        // The line is mid-commit (opening the row menu blurred it into a
+        // save), so Delete has to remove the document that write creates.
+        const doc = await flight
+        return doc ? remove(doc.id) : null
       }
       const pending = patchTimers.current.get(id)
       if (pending) {
@@ -234,8 +268,7 @@ export function useKhata() {
     [rows]
   )
   const eligibleTotal = useMemo(
-    () =>
-      eligible.reduce((sum, row) => sum + (eligiblePaisa(row) ?? 0), 0),
+    () => eligible.reduce((sum, row) => sum + (eligiblePaisa(row) ?? 0), 0),
     [eligible]
   )
 
