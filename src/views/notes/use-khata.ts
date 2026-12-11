@@ -13,11 +13,12 @@ import { parseMoneyInput } from "@/lib/domain"
 /**
  * State for the khata sheet. Typed values live in a local overlay so
  * keystrokes never wait on the database (writes are debounced); the live
- * query stays the source of truth for which rows exist. The last row is a
- * local draft that is written to disk only once it has content — so an
- * abandoned sheet never collects empty rows. Recording a row hands it to
- * the quick-entry dialog (see KhataPage); this hook never writes
- * transactions itself.
+ * query stays the source of truth for which rows exist. Overlay entries
+ * always start from the saved values, so editing one field never blanks
+ * the other. The last row is a local draft that is written to disk only
+ * once it has content — so an abandoned sheet never collects empty rows.
+ * Recording a row hands it to the quick-entry dialog (see KhataPage);
+ * this hook never writes transactions itself.
  */
 
 export type KhataRow = {
@@ -81,9 +82,18 @@ export function useKhata() {
     [docs, overlay]
   )
 
+  /** Saved values by id, so a first keystroke starts from what is on disk. */
+  const docsById = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs])
+
   const changeRow = useCallback(
     (id: string, field: RowField, value: string) => {
-      const base = overlayRef.current[id] ?? { id, note: "", amount: "" }
+      // The overlay shadows the saved doc, so a first keystroke on a row
+      // must start from that doc's values — seeding from empty strings
+      // would blank the other field on screen and in the database.
+      const saved = docsById.get(id)
+      const base =
+        overlayRef.current[id] ??
+        (saved ? toRow(saved) : { id, note: "", amount: "" })
       setRow(id, { ...base, [field]: value })
       if (id === DRAFT_ID) return // the draft line is written on commit
       const timers = patchTimers.current
@@ -102,7 +112,7 @@ export function useKhata() {
         }, 250)
       )
     },
-    [patch, setRow]
+    [docsById, patch, setRow]
   )
 
   // Leaving the page writes pending edits straight away.
