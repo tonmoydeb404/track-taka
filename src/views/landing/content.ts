@@ -8,15 +8,16 @@ export const NAV_ITEMS = [
   { label: "Open the app", href: "/dashboard" },
   { label: "What's new", href: "/whats-new" },
   { label: "GitHub", href: GITHUB_URL, external: true },
-  { label: "Privacy and terms", href: "/privacy" },
+  { label: "Privacy policy", href: "/privacy" },
+  { label: "Terms", href: "/terms" },
 ] as const
 
 export const HERO = {
   headlineA: "Track every taka.",
-  headlineB: "Nothing leaves your phone.",
-  sub: "A free expense tracker for cash, bKash, Nagad and bank. Record a purchase in a few seconds and everything stays on your phone.",
+  headlineB: "Your data stays yours.",
+  sub: "A free expense tracker for cash, bKash, Nagad and bank. Record a purchase in a few seconds, keep everything on your phone, and turn on optional Google sync whenever you want a backup.",
   cta: "Open the app",
-  proof: ["Open source", "Works offline", "No account needed"],
+  proof: ["Open source", "Works offline", "Optional cloud sync"],
 } as const
 
 export const PROBLEM = {
@@ -24,10 +25,10 @@ export const PROBLEM = {
   problem:
     "Rickshaw fare, a recharge, lunch, a bKash send. None of it feels worth writing down, and by the twentieth nobody can say where the month went. Most apps that promise to help want a login, a subscription and a copy of your spending.",
   solution:
-    "Track Taka is a notebook on your phone. Open it, write the amount, pick a category, done. It needs no login, sends nothing anywhere, and still gives you budgets, balances and a clear view of the month.",
+    "Track Taka is a notebook on your phone. Open it, write the amount, pick a category, done. It works with no login, keeps everything on your phone, and still gives you budgets, balances and a clear view of the month. Optional Google sync adds a private cloud backup.",
 } as const
 
-export const TAGLINE = ["Every taka written down.", "None of it sent anywhere."]
+export const TAGLINE = ["Every taka written down.", "Yours alone."]
 
 export const BENEFITS = [
   {
@@ -47,8 +48,8 @@ export const BENEFITS = [
   },
   {
     icon: "lock",
-    title: "Stored on your phone only",
-    body: "Entries are stored in your browser, not on a server. Export a JSON backup whenever you want and import it anywhere.",
+    title: "Private by default",
+    body: "Entries are stored in your browser, not sold to anyone. Optional Google sync keeps a private cloud copy that only your account can read. Export a JSON backup whenever you want.",
   },
 ] as const
 
@@ -63,7 +64,7 @@ export const STEPS = [
   },
   {
     title: "Check the month",
-    body: "Balances, budgets and category totals update from what you recorded. Nothing to sync, nothing to wait for.",
+    body: "Balances, budgets and category totals update from what you recorded. Everything is instant.",
   },
 ] as const
 
@@ -102,22 +103,22 @@ export const FAQS: Faq[] = [
   {
     question: "Is it free?",
     answer:
-      "Yes. Track Taka is open source, with no ads, no subscription and no account to create.",
+      "Yes. Track Taka is open source, with no ads and no subscription. An account is optional.",
   },
   {
     question: "Do I need to sign up?",
     answer:
-      "No. Open the app, add an account such as cash or bKash, and record your first expense. That is the whole setup.",
+      "No. Open the app, add an account such as cash or bKash, and record your first expense. That is the whole setup. Optional Google sign-in can be turned on later for backup and sync.",
   },
   {
     question: "Where is my data stored?",
     answer:
-      "In your browser's storage on this device. Nothing is sent to a server. You can export everything as one JSON file from Settings and import it again on another device.",
+      "On your device, in your browser's storage. If you turn on optional cloud sync, a copy is also stored in your Google account's private space in the cloud, readable only by you. You can export everything as one JSON file from Settings.",
   },
   {
     question: "What if I lose or change my phone?",
     answer:
-      "Your data lives on that device only, so export a backup now and then. Optional sync between devices is planned for a later release.",
+      "Turn on cloud sync (Settings → Account, sign in with Google) and your records stay backed up. Sign in on the new device and they come right back. You can also export a JSON backup file and import it.",
   },
   {
     question: "What happens if I clear my browser data?",

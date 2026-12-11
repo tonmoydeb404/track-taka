@@ -25,15 +25,69 @@ export default function Image() {
       <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
         <svg width="88" height="88" viewBox="0 0 512 512">
           <rect width="512" height="512" rx="112" fill="#ffffff" />
-          <circle cx="136" cy="136" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="256" cy="136" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="376" cy="136" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="136" cy="256" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="256" cy="256" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="376" cy="256" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="136" cy="376" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="256" cy="376" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
-          <circle cx="376" cy="376" r="30" fill={BRAND_BLUE} fillOpacity="0.25" />
+          <circle
+            cx="136"
+            cy="136"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="256"
+            cy="136"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="376"
+            cy="136"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="136"
+            cy="256"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="256"
+            cy="256"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="376"
+            cy="256"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="136"
+            cy="376"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="256"
+            cy="376"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
+          <circle
+            cx="376"
+            cy="376"
+            r="30"
+            fill={BRAND_BLUE}
+            fillOpacity="0.25"
+          />
           <path
             d="M136 376H256V256H376V136"
             fill="none"
@@ -56,10 +110,10 @@ export default function Image() {
             maxWidth: 1000,
           }}
         >
-          Track every taka. Nothing leaves your phone.
+          Track every taka. Your data stays yours.
         </div>
         <div style={{ fontSize: 32, opacity: 0.85 }}>
-          Open source. Works offline. No account needed.
+          Open source. Works offline. Optional cloud sync.
         </div>
       </div>
     </div>,

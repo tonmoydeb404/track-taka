@@ -3,10 +3,9 @@ import type { Metadata } from "next"
 import { LandingPage } from "@/views/landing"
 import { FAQS } from "@/views/landing/content"
 
-const title =
-  "Track Taka: free expense tracker that keeps your data on your phone"
+const title = "Track Taka: free expense tracker that works offline"
 const description =
-  "Record cash, bKash, Nagad and bank spending in seconds. Open source, works offline, no account. Everything is saved on your device."
+  "Record cash, bKash, Nagad and bank spending in seconds. Open source, works offline, and optional Google sync keeps a private backup across your devices."
 
 export const metadata: Metadata = {
   title: { absolute: title },

@@ -13,7 +13,7 @@ import { Reveal } from "./reveal"
 const TERMS = [
   { label: "Price", value: "Free" },
   { label: "Account", value: "None needed" },
-  { label: "Your data", value: "Stays on your phone" },
+  { label: "Your data", value: "On your phone, sync optional" },
   { label: "Leaving", value: "Export a backup any time" },
 ] as const
 
