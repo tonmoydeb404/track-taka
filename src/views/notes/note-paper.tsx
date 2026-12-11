@@ -103,11 +103,25 @@ export function NotePaper({
     if (next) focusNote(next.id)
   }
 
-  /** Blur commits the draft row — unless focus moved within the row. */
+  /**
+   * Blur commits the draft row — but only when focus truly left the
+   * sheet's cells. Touch devices fire blur with a null relatedTarget when
+   * a tap moves focus between fields (the keyboard reshuffles), so the
+   * element holding focus now is checked too: staying inside the row,
+   * landing in any other input, or opening the row menu (its portal takes
+   * focus) must not commit.
+   */
   const handleDraftBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    const next = e.relatedTarget
+    const target = (e.relatedTarget as Node | null) ?? document.activeElement
     const line = e.currentTarget.closest("[data-line]")
-    if (next instanceof HTMLElement && line && line.contains(next)) return
+    if (
+      target instanceof HTMLElement &&
+      (line?.contains(target) ||
+        target.tagName === "INPUT" ||
+        target.closest('[role="menu"]') !== null)
+    ) {
+      return
+    }
     onCommitDraft()
   }
 
