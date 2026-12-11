@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Database,
   SlidersHorizontal,
+  UserRound,
   type LucideIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -13,6 +14,7 @@ import type { ReactNode } from "react"
 import { LATEST_VERSION } from "@/lib/release-notes"
 
 import { useSettings } from "@/hooks"
+import { useAuth } from "@/lib/auth"
 import { ROUTES, SETTINGS_ROUTES } from "@/lib/routes"
 import { cn } from "@/lib/utils"
 
@@ -36,6 +38,7 @@ const chip =
 export function SettingsNav({ className }: { className?: string }) {
   const pathname = usePathname()
   const settings = useSettings()
+  const auth = useAuth()
   const weekStart = `${settings.weekStart[0].toUpperCase()}${settings.weekStart.slice(1)}`
 
   const items: Item[] = [
@@ -47,6 +50,18 @@ export function SettingsNav({ className }: { className?: string }) {
         <div className="flex flex-wrap gap-2">
           <span className={chip}>{THEME_LABELS[settings.theme]} theme</span>
           <span className={chip}>Week starts {weekStart}</span>
+        </div>
+      ),
+    },
+    {
+      href: SETTINGS_ROUTES.account,
+      label: "Account",
+      icon: UserRound,
+      peek: (
+        <div className="flex flex-wrap gap-2">
+          <span className={chip}>
+            {auth.status === "signed-in" ? "Google sync on" : "Sync is off"}
+          </span>
         </div>
       ),
     },

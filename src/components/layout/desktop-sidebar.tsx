@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Download, Plus } from "lucide-react"
+import { Download, LogIn, Plus } from "lucide-react"
 
 import { BrandMark } from "@/components/common"
 
@@ -14,6 +14,7 @@ import {
 import { SyncStatus } from "@/components/layout/sync-status"
 import { showInstallGuide, useInstallPrompt } from "@/components/pwa"
 import { useQuickEntryParams } from "@/hooks"
+import { useAuth } from "@/lib/auth"
 import { isRouteActive, ROUTES } from "@/lib/routes"
 import { cn } from "@/lib/utils"
 
@@ -25,6 +26,7 @@ export function DesktopSidebar() {
   const pathname = usePathname()
   const quickEntry = useQuickEntryParams()
   const { installed } = useInstallPrompt()
+  const auth = useAuth()
 
   const renderItem = ({ view: v, label, icon: Icon }: NavItem) => {
     const active = isRouteActive(pathname, v)
@@ -106,6 +108,23 @@ export function DesktopSidebar() {
                     aria-hidden="true"
                   />
                   Install app
+                </button>
+              </li>
+            )}
+            {/* Sync is optional: signed-out sessions get the upgrade here. */}
+            {auth.status === "signed-out" && !auth.isLoading && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => void auth.signIn()}
+                  className={cn(
+                    "flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm transition-colors",
+                    focusRing,
+                    "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                  )}
+                >
+                  <LogIn className="size-[18px] shrink-0" aria-hidden="true" />
+                  Log in to sync
                 </button>
               </li>
             )}

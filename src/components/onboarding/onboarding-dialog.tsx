@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { useTheme } from "next-themes"
+import { CloudCheck, LogIn } from "lucide-react"
 import { toast } from "sonner"
 
 import { ExpressionHint } from "@/components/common/expression-hint"
@@ -28,6 +29,8 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { useAccountActions, useSettings, useSettingsActions } from "@/hooks"
+import { useAuth } from "@/lib/auth"
+import { isAuthConfigured } from "@/lib/auth/client"
 import type { AccountType, ThemeMode, WeekStart } from "@/lib/db"
 import {
   ACCOUNT_TYPES,
@@ -46,7 +49,7 @@ const WEEK_OPTIONS: { value: WeekStart; label: string }[] = [
   { value: "monday", label: "Monday" },
 ]
 
-const STEPS = 2
+const STEPS = 3
 
 type Prefs = { theme: ThemeMode; weekStart: WeekStart }
 type AccountForm = { name: string; type: AccountType; openingBalance: string }
@@ -63,6 +66,7 @@ export function OnboardingDialog() {
   const { update } = useSettingsActions()
   const { create: createAccount } = useAccountActions()
   const { setTheme } = useTheme()
+  const auth = useAuth()
 
   const [step, setStep] = useState(0)
   // Draft preferences; mirrors the stored settings until the user picks one.
@@ -169,12 +173,12 @@ export function OnboardingDialog() {
                   Welcome to Track Taka
                 </ResponsiveDialogTitle>
                 <ResponsiveDialogDescription>
-                  Two quick steps before you start — you can change these
+                  A few quick steps before you start — you can change these
                   anytime in Settings.
                 </ResponsiveDialogDescription>
               </div>
             </div>
-          ) : (
+          ) : step === 1 ? (
             <div className="flex flex-col gap-1.5 pt-1 text-left">
               <ResponsiveDialogTitle>
                 Add your first account
@@ -182,6 +186,13 @@ export function OnboardingDialog() {
               <ResponsiveDialogDescription>
                 Wallets, mobile money, bank — where your money lives. You can
                 add more accounts anytime.
+              </ResponsiveDialogDescription>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5 pt-1 text-left">
+              <ResponsiveDialogTitle>Back up &amp; sync</ResponsiveDialogTitle>
+              <ResponsiveDialogDescription>
+                Optional — the app works fully without an account.
               </ResponsiveDialogDescription>
             </div>
           )}
@@ -209,7 +220,7 @@ export function OnboardingDialog() {
                 />
               </div>
             </>
-          ) : (
+          ) : step === 1 ? (
             <>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="onboarding-account-name">Name</Label>
@@ -290,6 +301,48 @@ export function OnboardingDialog() {
                 )}
               </div>
             </>
+          ) : (
+            <>
+              {auth.status === "signed-in" ? (
+                <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-4">
+                  <CloudCheck
+                    className="mt-0.5 size-5 shrink-0 text-income"
+                    aria-hidden="true"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <p className="text-sm font-medium">
+                      Connected as {auth.email ?? "your Google account"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Your records sync to your account automatically —
+                      including everything you add offline.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <p className="text-sm text-muted-foreground">
+                    Keep a secure copy of your records in the cloud and use
+                    Track Taka on every device. You can skip this and enable it
+                    later in Settings.
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={!isAuthConfigured}
+                    onClick={() => void auth.signIn()}
+                  >
+                    <LogIn className="size-4" aria-hidden="true" />
+                    Continue with Google
+                  </Button>
+                  {!isAuthConfigured ? (
+                    <p className="text-xs text-muted-foreground">
+                      Cloud sync isn&rsquo;t set up in this build yet.
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </>
           )}
         </ResponsiveDialogBody>
 
@@ -298,12 +351,30 @@ export function OnboardingDialog() {
             <Button className="w-full sm:w-auto" onClick={() => setStep(1)}>
               Next
             </Button>
-          ) : (
+          ) : step === 1 ? (
             <>
               <Button
                 variant="outline"
                 className="flex-1 sm:flex-none"
                 onClick={() => setStep(0)}
+                disabled={saving}
+              >
+                Back
+              </Button>
+              <Button
+                className="flex-1 sm:flex-none"
+                onClick={() => setStep(2)}
+                disabled={saving}
+              >
+                Next
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                className="flex-1 sm:flex-none"
+                onClick={() => setStep(1)}
                 disabled={saving}
               >
                 Back

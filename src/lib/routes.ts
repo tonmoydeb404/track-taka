@@ -49,5 +49,6 @@ export function isRouteActive(pathname: string, view: View): boolean {
 /** Settings is split into pages; /dashboard/settings itself is the section list (General on desktop). */
 export const SETTINGS_ROUTES = {
   general: "/dashboard/settings/general",
+  account: "/dashboard/settings/account",
   data: "/dashboard/settings/data",
 } as const

@@ -2,10 +2,11 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronRight, Download } from "lucide-react"
+import { ChevronRight, Download, LogIn } from "lucide-react"
 
 import { MORE_ITEMS } from "@/components/layout/nav-config"
 import { showInstallGuide, useInstallPrompt } from "@/components/pwa"
+import { useAuth } from "@/lib/auth"
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils"
 export function MoreSheet() {
   const pathname = usePathname()
   const { installed } = useInstallPrompt()
+  const auth = useAuth()
   // Open while `?more=1` is in the URL, so back closes it
   const more = useModalParam("more")
 
@@ -104,6 +106,31 @@ export function MoreSheet() {
                 <span className="flex-1 text-left">Install app</span>
                 <span className="text-sm text-muted-foreground">
                   Add to home screen
+                </span>
+              </button>
+            </div>
+          )}
+          {/* Sync is optional: signed-out sessions get the upgrade here too. */}
+          {auth.status === "signed-out" && !auth.isLoading && (
+            <div className="border-t pt-2 pb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  more.close()
+                  void auth.signIn()
+                }}
+                className={cn(
+                  "flex h-14 w-full items-center gap-3 rounded-xl px-2 text-base transition-colors",
+                  "focus-visible:outline-2 focus-visible:outline-ring",
+                  "font-medium text-foreground active:bg-muted"
+                )}
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <LogIn className="size-5" aria-hidden="true" />
+                </span>
+                <span className="flex-1 text-left">Log in to sync</span>
+                <span className="text-sm text-muted-foreground">
+                  With Google
                 </span>
               </button>
             </div>
