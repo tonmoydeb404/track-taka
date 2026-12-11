@@ -19,7 +19,7 @@ import {
 } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
-import { DRAFT_ID, eligiblePaisa, type KhataRow } from "./use-khata"
+import { DRAFT_ID, eligiblePaisa, hasContent, type KhataRow } from "./use-khata"
 
 interface NotePaperProps {
   rows: KhataRow[]
@@ -27,6 +27,8 @@ interface NotePaperProps {
   eligibleTotal: number
   /** The sheet holds something (drives the Clear button). */
   hasAnyContent: boolean
+  /** True while a draft commit is being written (keeps the next row up). */
+  isCommitting: boolean
   onChangeRow: (id: string, field: "note" | "amount", value: string) => void
   onDeleteRow: (id: string) => void
   /** Hands a priced row to the quick-entry dialog, pre-filled. */
@@ -52,15 +54,17 @@ const MIN_ROWS = 9
  * every cell is a big tap target (the whole cell focuses its input), the
  * actions have their own 44px column, and a screenful of blank rows makes
  * it read as a sheet you can just start writing in. Enter walks Item →
- * Price → next row, and the last row is always a fresh one. Recording is
- * per row: ✓ hands the row to the quick-entry dialog pre-filled; only
- * priced rows offer it.
+ * Price → next row; a fresh row appears under the draft as soon as it has
+ * content, so the sheet grows while you type and the last row is always
+ * followed by an empty one. Recording is per row: ✓ hands the row to the
+ * quick-entry dialog pre-filled; only priced rows offer it.
  */
 export function NotePaper({
   rows,
   eligibleCount,
   eligibleTotal,
   hasAnyContent,
+  isCommitting,
   onChangeRow,
   onDeleteRow,
   onRecordRow,
@@ -74,8 +78,22 @@ export function NotePaper({
   const focusNote = (id: string) => noteRefs.current.get(id)?.focus()
   const focusPrice = (id: string) => priceRefs.current.get(id)?.focus()
 
+  const draftRow = rows.find((row) => row.id === DRAFT_ID)
+
+  /**
+   * An empty row right under the draft while it has something in it (or a
+   * commit is being written): the sheet grows as you type, so the last row
+   * never feels like a wall — tapping or advancing into it commits the
+   * draft and drops you into the fresh line it becomes.
+   */
+  const showNextRow =
+    (draftRow !== undefined && hasContent(draftRow)) || isCommitting
+
   /** Blank rows drawn under the last line so the page reads as a sheet. */
-  const fillerCount = Math.max(0, MIN_ROWS - rows.length)
+  const fillerCount = Math.max(
+    0,
+    MIN_ROWS - rows.length - (showNextRow ? 1 : 0)
+  )
 
   /**
    * Enter walks the sheet the way you fill it in: Item → Price → the next
@@ -103,12 +121,32 @@ export function NotePaper({
     if (next) focusNote(next.id)
   }
 
-  /** Blur commits the draft row — unless focus moved within the row. */
+  /**
+   * Blur commits the draft row — but only when focus truly left the
+   * sheet's cells. Touch devices fire blur with a null relatedTarget when
+   * a tap moves focus between fields (the keyboard reshuffles), so the
+   * element holding focus now is checked too: staying inside the row,
+   * landing in any other input, or opening the row menu (its portal takes
+   * focus) must not commit.
+   */
   const handleDraftBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    const next = e.relatedTarget
+    const target = (e.relatedTarget as Node | null) ?? document.activeElement
     const line = e.currentTarget.closest("[data-line]")
-    if (next instanceof HTMLElement && line && line.contains(next)) return
+    if (
+      target instanceof HTMLElement &&
+      (line?.contains(target) ||
+        target.tagName === "INPUT" ||
+        target.closest('[role="menu"]') !== null)
+    ) {
+      return
+    }
     onCommitDraft()
+  }
+
+  /** Tapping the next row saves the draft line and moves into the fresh one. */
+  const handleNextRowClick = () => {
+    onCommitDraft()
+    focusNote(DRAFT_ID)
   }
 
   return (
@@ -251,6 +289,27 @@ export function NotePaper({
             </li>
           )
         })}
+
+        {/* The next line, shown as soon as the draft holds something: the
+            sheet grows while you type instead of after you leave the row. */}
+        {showNextRow ? (
+          <li aria-hidden="true">
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={handleNextRowClick}
+              className={cn(
+                "grid w-full touch-manipulation text-left",
+                ROW_HEIGHT,
+                COLUMNS
+              )}
+            >
+              <span />
+              <span className="border-l border-border/60" />
+              <span />
+            </button>
+          </li>
+        ) : null}
 
         {/* Empty sheet rows: purely visual — a tap starts a new line */}
         {Array.from({ length: fillerCount }, (_, i) => (
