@@ -1,67 +1,95 @@
 import type { Metadata } from "next"
 
-import { LandingShell } from "@/views/landing"
+import { LegalDocument, LegalSection } from "@/components/common"
 
 export const metadata: Metadata = {
-  title: "Privacy and terms",
+  title: "Privacy policy",
   description:
-    "Track Taka stores your data in your own browser and sends nothing to a server. The short privacy notice and terms of use.",
+    "What Track Taka stores on your device, what cloud sync uploads, and who can see it.",
 }
 
 export default function PrivacyPage() {
   return (
-    <LandingShell>
-      <article className="app-gutter pt-24 pb-20 lg:pb-24">
-        <div className="mx-auto mt-16 w-full max-w-reading">
-          <h1 className="heading-3 text-balance sm:heading-2">
-            Privacy and terms
-          </h1>
-          <p className="mt-4 caption-2 text-muted-foreground">
-            Last updated 31 October 2026
-          </p>
+    <LegalDocument
+      title="Privacy policy"
+      description="Track Taka is local-first: your records live on your device, and cloud sync is optional."
+      updated="11 December 2026"
+    >
+      <LegalSection id="local" title="On your device">
+        <p>
+          Track Taka runs entirely in your browser. Accounts, transactions,
+          budgets, notes and settings are stored in your browser&rsquo;s own
+          storage on the device you use. The app works fully without an account,
+          and nothing leaves your device unless you turn on cloud sync.
+        </p>
+        <p>
+          There is no analytics and no tracking on this site or in the app.
+          Backups you export are plain files that you keep; importing one reads
+          it on your device only.
+        </p>
+        <p>
+          Clearing site data for this address deletes everything the app has
+          stored locally. Keep a backup if you want to be able to restore it.
+        </p>
+      </LegalSection>
 
-          <section aria-labelledby="privacy" className="mt-12">
-            <h2 id="privacy" className="heading-6">
-              Privacy
-            </h2>
-            <div className="mt-4 flex flex-col gap-4 body-3 text-pretty text-muted-foreground">
-              <p>
-                Track Taka runs entirely in your browser. Accounts,
-                transactions, budgets and settings are stored in your browser's
-                own storage on the device you use. They are not sent to a server
-                and nobody else can see them.
-              </p>
-              <p>
-                There is no account, no analytics and no tracking on this site
-                or in the app. Backups you export are plain files that you keep;
-                importing one reads it on your device only.
-              </p>
-              <p>
-                Clearing site data for this address deletes everything the app
-                has stored. Keep a backup if you want to be able to restore it.
-              </p>
-            </div>
-          </section>
+      <LegalSection id="cloud" title="Cloud sync (optional)">
+        <p>
+          If you sign in with Google, your records are synced to our database (a
+          managed PostgreSQL service hosted in Sydney, Australia) so you can use
+          Track Taka on more than one device and keep a backup in the cloud.
+          Synced data includes your accounts, transactions, budgets, notes and
+          app settings.
+        </p>
+        <p>
+          Signing in gives us your Google email address and your Google account
+          identifier, which are used to tell your data apart from everyone
+          else&rsquo;s. We never see your Google password.
+        </p>
+        <p>
+          Records you add while signed out stay on that device only; when you
+          sign in, the app asks before uploading them. Signing out stops syncing
+          and keeps a copy of your records on the device.
+        </p>
+      </LegalSection>
 
-          <section aria-labelledby="terms" className="mt-12">
-            <h2 id="terms" className="heading-6">
-              Terms of use
-            </h2>
-            <div className="mt-4 flex flex-col gap-4 body-3 text-pretty text-muted-foreground">
-              <p>
-                Track Taka is free and open source. It is provided as is,
-                without warranty of any kind. You are responsible for keeping
-                backups of your own data.
-              </p>
-              <p>
-                The app is a personal record keeping tool. It does not connect
-                to bKash, Nagad, any bank or any payment service, and it gives
-                no financial advice.
-              </p>
-            </div>
-          </section>
-        </div>
-      </article>
-    </LandingShell>
+      <LegalSection id="access" title="Who can see your data">
+        <p>
+          Cloud records are protected by database-level row security that only
+          allows your own signed-in account to read or write them. Other users
+          of the app cannot see your records.
+        </p>
+        <p>
+          The operator of this service can technically access the database for
+          maintenance and support. We do not read, analyse or share the contents
+          of your records, and we do not sell any data.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="third-parties" title="Third parties">
+        <p>
+          Cloud sync uses two processors: Google (sign-in) and Supabase (hosted
+          database, auth and realtime delivery). Neither is used for
+          advertising. No other third parties receive your data.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="deletion" title="Deleting your data">
+        <p>
+          You can stop cloud sync at any time by signing out. Deleting records
+          in the app while signed in removes them from your visible data on
+          every device and from the cloud copy. To erase everything, use
+          Settings &rarr; Data &rarr; Delete all data, or email us and we will
+          delete your account and its cloud data.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="changes" title="Changes to this policy">
+        <p>
+          If this policy changes meaningfully, the app will point you to the
+          updated version. The date above shows when it was last revised.
+        </p>
+      </LegalSection>
+    </LegalDocument>
   )
 }

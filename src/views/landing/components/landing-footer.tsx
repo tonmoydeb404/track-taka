@@ -29,7 +29,10 @@ export function LandingFooter() {
             What&apos;s new
           </Link>
           <Link href="/privacy" className={link}>
-            Privacy and terms
+            Privacy policy
+          </Link>
+          <Link href="/terms" className={link}>
+            Terms
           </Link>
         </nav>
       </div>
