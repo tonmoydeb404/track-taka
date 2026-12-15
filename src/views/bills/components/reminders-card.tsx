@@ -11,6 +11,7 @@ import {
   getPushSubscription,
   notificationPermission,
   pushSupport,
+  refreshPushSubscription,
 } from "@/lib/push"
 import { cn } from "@/lib/utils"
 
@@ -66,6 +67,9 @@ export function RemindersCard({ className }: { className?: string }) {
         setPhase({ kind: "needs-install" })
         return
       }
+      // If the browser re-issued this device's subscription, keep the
+      // stored keys in sync before anything reads them.
+      await refreshPushSubscription().catch(() => {})
       const sub = await getPushSubscription()
       if (cancelled) return
       setPhase(sub ? { kind: "on" } : { kind: "off" })
