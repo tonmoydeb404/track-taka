@@ -36,6 +36,7 @@ export function TransactionRow({
   const toAccount = tx.toAccountId ? accounts.get(tx.toAccountId) : undefined
 
   const isTransfer = tx.type === "transfer"
+  const isCharge = tx.feeForId != null
   const title =
     tx.description ||
     category?.name ||
@@ -64,7 +65,14 @@ export function TransactionRow({
       <TransactionIcon tx={tx} />
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-base leading-snug font-medium">{title}</p>
+        <p className="truncate text-base leading-snug font-medium">
+          {title}
+          {isCharge ? (
+            <span className="ml-2 inline-flex translate-y-[-1px] items-center rounded-full bg-muted px-2 py-0.5 align-middle text-[11px] font-medium text-muted-foreground">
+              charge
+            </span>
+          ) : null}
+        </p>
         <p className="truncate text-sm text-muted-foreground">
           {where}
           {showDay && ` · ${friendlyDay(tx.date)} ${formatTime(tx.date)}`}

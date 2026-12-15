@@ -68,6 +68,64 @@ export function useTransactionActions() {
         })
       },
 
+      /** The charge expense linked to a transfer, if one exists. */
+      async feeFor(transferId: string): Promise<TransactionDoc | null> {
+        const doc = await requireDb()
+          .transactions.findOne({ selector: { feeForId: transferId } })
+          .exec()
+        return doc ? (doc.toJSON() as TransactionDoc) : null
+      },
+
+      /**
+       * Make a transfer's charge match `feeAmount` (paisa): create, update or
+       * remove the linked expense. The charge is an expense on the transfer's
+       * source account — that is where mobile-money providers deduct it.
+       */
+      async setTransferFee(
+        transfer: Pick<
+          TransactionDoc,
+          "id" | "accountId" | "date" | "description"
+        >,
+        feeAmount: number,
+        label: string
+      ): Promise<TransactionDoc | null> {
+        const database = requireDb()
+        const existing = await database.transactions
+          .findOne({ selector: { feeForId: transfer.id } })
+          .exec()
+
+        if (feeAmount < 1) {
+          await existing?.remove()
+          return null
+        }
+
+        if (existing) {
+          await existing.patch({
+            amount: feeAmount,
+            accountId: transfer.accountId,
+            date: transfer.date,
+            updatedAt: new Date().toISOString(),
+          })
+          return existing.toJSON() as TransactionDoc
+        }
+
+        const now = new Date().toISOString()
+        const doc = await database.transactions.insert({
+          id: crypto.randomUUID(),
+          type: "expense",
+          amount: feeAmount,
+          categoryId: "fees",
+          accountId: transfer.accountId,
+          toAccountId: null,
+          feeForId: transfer.id,
+          description: label,
+          date: transfer.date,
+          createdAt: now,
+          updatedAt: now,
+        })
+        return doc.toJSON() as TransactionDoc
+      },
+
       /** Returns the removed document so the caller can offer Undo. */
       async remove(id: string): Promise<TransactionDoc | null> {
         const doc = await requireDb().transactions.findOne(id).exec()

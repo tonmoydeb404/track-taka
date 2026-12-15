@@ -31,13 +31,20 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   useAccounts,
+  useFeeForTransaction,
   useIsMobile,
   useNoteActions,
   useQuickEntryParams,
   useTransaction,
   useTransactionActions,
 } from "@/hooks"
-import { useRxQuery, type AccountDoc, type NoteDoc, type TransactionDoc, type TransactionType } from "@/lib/db"
+import {
+  useRxQuery,
+  type AccountDoc,
+  type NoteDoc,
+  type TransactionDoc,
+  type TransactionType,
+} from "@/lib/db"
 import {
   categoriesFor,
   formatDate,
@@ -89,13 +96,26 @@ function savedToastLabel(
   return `Expense saved — ${formatMoney(amount)}${tail}`
 }
 
+/** Default description for a transfer's charge expense. */
+function chargeLabel(
+  transfer: { accountId: string; toAccountId: string | null },
+  accounts: AccountDoc[]
+): string {
+  const from = accounts.find((a) => a.id === transfer.accountId)?.name
+  const to = accounts.find((a) => a.id === transfer.toAccountId)?.name
+  const leg = from && to ? `${from} → ${to}` : undefined
+  return leg ? `Transfer charge · ${leg}` : "Transfer charge"
+}
+
 /** Initial form values, resolved from the loaded accounts/transaction. */
 function initialFormState(
   type: TransactionType,
   tx: TransactionDoc | null,
   accounts: AccountDoc[],
   /** A khata row the new transaction starts from. */
-  prefill: NoteDoc | null
+  prefill: NoteDoc | null,
+  /** The charge linked to `tx`, when editing a transfer that has one. */
+  fee: TransactionDoc | null
 ) {
   if (tx) {
     return {
@@ -104,6 +124,7 @@ function initialFormState(
       categoryId: tx.categoryId,
       accountId: tx.accountId,
       toAccountId: tx.toAccountId,
+      fee: fee ? String(paisaToTaka(fee.amount)) : "",
       description: tx.description,
       date: new Date(tx.date),
     }
@@ -118,6 +139,7 @@ function initialFormState(
     categoryId: categoriesFor(catKind)[0]?.id ?? null,
     accountId: first?.id ?? null,
     toAccountId: second?.id ?? first?.id ?? null,
+    fee: "",
     description: "",
     date: new Date(),
   }
@@ -206,6 +228,9 @@ function QuickEntryForm({
 }: QuickEntryFormProps) {
   const accountsQuery = useAccounts()
   const { transaction, isLoading: txLoading } = useTransaction(editingTxId)
+  const { fee: existingFee, isLoading: feeLoading } = useFeeForTransaction(
+    transaction?.type === "transfer" ? transaction.id : null
+  )
   const prefillQuery = useRxQuery<NoteDoc>(
     useCallback(
       (db) => (fromNoteId ? db.notes.findOne(fromNoteId) : null),
@@ -216,6 +241,7 @@ function QuickEntryForm({
   if (
     accountsQuery.isLoading ||
     txLoading ||
+    feeLoading ||
     (fromNoteId !== null && prefillQuery.isLoading)
   ) {
     return (
@@ -258,6 +284,7 @@ function QuickEntryForm({
       accounts={accountsQuery.data}
       prefill={prefillQuery.data[0] ?? null}
       fromNoteId={fromNoteId}
+      existingFee={existingFee}
     />
   )
 }
@@ -268,6 +295,8 @@ interface QuickEntryFieldsProps {
   accounts: AccountDoc[]
   prefill: NoteDoc | null
   fromNoteId: string | null
+  /** The charge linked to `editingTx`, when editing a transfer with one. */
+  existingFee: TransactionDoc | null
 }
 
 function QuickEntryFields({
@@ -276,15 +305,17 @@ function QuickEntryFields({
   accounts,
   prefill,
   fromNoteId,
+  existingFee,
 }: QuickEntryFieldsProps) {
   const entry = useQuickEntryParams()
-  const { create, update, remove } = useTransactionActions()
+  const { create, update, remove, setTransferFee, restore } =
+    useTransactionActions()
   const { remove: removeNote } = useNoteActions()
   const isMobile = useIsMobile()
   const editing = Boolean(editingTx)
 
   const initial = React.useState(() =>
-    initialFormState(initialType, editingTx, accounts, prefill)
+    initialFormState(initialType, editingTx, accounts, prefill, existingFee)
   )[0]
 
   const [type, setType] = React.useState<TransactionType>(initial.type)
@@ -298,6 +329,7 @@ function QuickEntryFields({
   const [toAccountId, setToAccountId] = React.useState<string | null>(
     initial.toAccountId
   )
+  const [fee, setFee] = React.useState(initial.fee)
   const [description, setDescription] = React.useState(initial.description)
   const [date, setDate] = React.useState<Date>(initial.date)
   const [submitted, setSubmitted] = React.useState(false)
@@ -338,7 +370,10 @@ function QuickEntryFields({
     Boolean(
       accountId && effectiveToAccountId && accountId !== effectiveToAccountId
     )
-  const canSave = amountValid && accountsValid
+  // Empty (or zero) means "no charge"; a parseable value must be positive.
+  const feeValue = fee.trim() === "" ? 0 : (parseMoneyInput(fee) ?? -1)
+  const feeValid = feeValue >= 0
+  const canSave = amountValid && accountsValid && feeValid
 
   const handleTypeChange = (next: string) => {
     if (!next || next === type) return
@@ -376,11 +411,33 @@ function QuickEntryFields({
       description: description.trim(),
       date: date.toISOString(),
     }
+    // Only a transfer can carry a charge; it is an expense on the source
+    // account, linked back to the transfer.
+    const wantsFee = type === "transfer" && feeValue > 0
 
     try {
       if (editingTx) {
         const before = editingTx
+        const beforeFee = existingFee
         await update(editingTx.id, draft)
+        // Reconcile the charge with the (possibly changed) fee input, and
+        // keep it on the transfer's new date/source account.
+        const feeAfter =
+          type === "transfer"
+            ? await setTransferFee(
+                {
+                  id: editingTx.id,
+                  accountId: draft.accountId,
+                  date: draft.date,
+                  description: draft.description,
+                },
+                wantsFee ? feeValue : 0,
+                chargeLabel(
+                  { accountId, toAccountId: effectiveToAccountId },
+                  accounts
+                )
+              )
+            : null
         entry.close()
         toast("Transaction updated", {
           action: {
@@ -396,6 +453,23 @@ function QuickEntryFields({
                   description: before.description,
                   date: before.date,
                 })
+                // Undo the charge to exactly what it was before the edit.
+                if (!beforeFee) {
+                  if (feeAfter) await remove(feeAfter.id)
+                } else if (feeAfter) {
+                  await update(feeAfter.id, {
+                    type: "expense",
+                    amount: beforeFee.amount,
+                    categoryId: beforeFee.categoryId,
+                    accountId: beforeFee.accountId,
+                    toAccountId: null,
+                    feeForId: beforeFee.feeForId,
+                    description: beforeFee.description,
+                    date: beforeFee.date,
+                  })
+                } else {
+                  await restore(beforeFee)
+                }
                 toast("Change reverted")
               } catch (err) {
                 toast.error(
@@ -409,6 +483,14 @@ function QuickEntryFields({
       }
 
       const tx = await create(draft)
+      let createdFee: TransactionDoc | null = null
+      if (wantsFee) {
+        createdFee = await setTransferFee(
+          tx,
+          feeValue,
+          chargeLabel(tx, accounts)
+        )
+      }
       // The khata row was handed over — clear it off the sheet. If this
       // fails, the row simply stays and can be recorded again.
       if (fromNoteId) {
@@ -420,6 +502,8 @@ function QuickEntryFields({
           label: "Undo",
           onClick: async () => {
             try {
+              // The charge goes first so the link never dangles.
+              if (createdFee) await remove(createdFee.id)
               await remove(tx.id)
               toast("Transaction removed")
             } catch (err) {
@@ -550,12 +634,27 @@ function QuickEntryFields({
                   Choose two different accounts
                 </p>
               )}
+              {accounts.find((a) => a.id === accountId)?.type === "person" ? (
+                <p className="text-xs text-muted-foreground">
+                  Repayment from{" "}
+                  {accounts.find((a) => a.id === accountId)?.name} — counted as
+                  money coming back, not income.
+                </p>
+              ) : null}
               <AccountPicker
                 label="To"
                 value={effectiveToAccountId}
                 onChange={setToAccountId}
                 excludeAccountId={accountId}
               />
+              {accounts.find((a) => a.id === effectiveToAccountId)?.type ===
+              "person" ? (
+                <p className="text-xs text-muted-foreground">
+                  Lending to{" "}
+                  {accounts.find((a) => a.id === effectiveToAccountId)?.name} —
+                  it leaves your balance but is not spending.
+                </p>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -565,6 +664,51 @@ function QuickEntryFields({
               <AccountPicker value={accountId} onChange={setAccountId} />
             </div>
           )}
+
+          {/* 4b. Transfer charge — an expense on the source account, linked
+                 back to this transfer. */}
+          {type === "transfer" ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="qe-fee">
+                Charge / fee <span className="font-normal">(optional)</span>
+              </Label>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  ৳
+                </span>
+                <Input
+                  id="qe-fee"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={fee}
+                  onChange={(e) =>
+                    setFee(sanitizeMoneyExpression(e.target.value))
+                  }
+                  placeholder="0"
+                  aria-invalid={submitted && !feeValid}
+                  className="pl-8"
+                />
+              </div>
+              {submitted && !feeValid ? (
+                <p className="text-xs text-expense" role="alert">
+                  Enter a valid charge, or leave it empty.
+                </p>
+              ) : feeValue > 0 ? (
+                <p className="tnum text-xs text-muted-foreground">
+                  {formatMoney(amountValue + feeValue)} leaves the account you
+                  send from; saved as a Fees expense linked to this transfer.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  e.g. the bKash send-money charge, so balances stay exact.
+                </p>
+              )}
+            </div>
+          ) : null}
 
           {/* 5. Description */}
           <div className="space-y-1.5">
