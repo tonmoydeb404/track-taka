@@ -1,17 +1,36 @@
--- Recurring bills and the push infrastructure behind their reminders.
+-- Recurring bills, the push reminder pipeline, and account provider icons.
 --
--- Deploy BEFORE updating any client (the client's bills collection mirrors
--- the table below, camelCase columns, exactly like every other collection).
+-- Deploy BEFORE updating any client (the client's collections mirror the
+-- tables below, camelCase columns, exactly like every other collection).
+--
+-- Tables:
+--   bills            recurring payments; synced 1:1 with the RxDB
+--                    collection (camelCase columns, _modified/_deleted,
+--                    RLS, realtime, pull index)
+--   push_subscriptions  one row per device (endpoint + encryption keys +
+--                    per-device secret for notification buttons) —
+--                    multi-device by design; server-only, never synced
+--   accounts."icon"  provider logo id (PROVIDER_ICONS); null = generic
+--
+-- Delivery: the daily cron fans due (bill × device) pairs into the
+-- `bill_push` pgmq queue; a per-minute drain delivers via Web Push.
+-- pgmq's visibility timeout makes concurrent drains safe and gives free
+-- retries; read_ct dead-letters a message after five reads.
 --
 -- One manual step remains outside migrations: generate VAPID keys and set
 -- the Edge Function secrets —
 --   npx web-push generate-vapid-keys
 --   supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… \
 --     VAPID_SUBJECT="mailto:you@example.com"
--- The cron job below reads the project url + service key from Vault; create
+-- The cron jobs below read the project url + service key from Vault; create
 -- them once if missing:
 --   select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
 --   select vault.create_secret('<service-role-key>', 'service_key');
+
+-- ─── account provider icons ──────────────────────────────────────────────────
+
+alter table public.accounts
+  add column if not exists "icon" text;
 
 -- ─── bills ───────────────────────────────────────────────────────────────────
 
