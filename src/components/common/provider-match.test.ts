@@ -16,20 +16,11 @@ describe("providerNameSuggestions", () => {
     const result = providerNameSuggestions("dbb")
     expect(result.map((s) => s.id)).toContain("dutch-bangla-bank")
     expect(result[0]?.text).toBe("Dutch-Bangla Bank")
-    expect(providerNameSuggestions("sc").map((s) => s.id)).toContain(
-      "standard-chartered"
-    )
   })
 
   it("prefix matches beat substring matches", () => {
-    const texts = providerNameSuggestions("bank").map((s) => s.text)
-    // "… Bank" labels start with the word somewhere but none starts with
-    // "bank" itself; substring-only is fine here — just check no crash and
-    // something sensible comes back.
-    expect(texts.length).toBeGreaterThan(0)
-    expect(providerNameSuggestions("sona").map((s) => s.text)).toEqual([
-      "Sonali Bank",
-    ])
+    const texts = providerNameSuggestions("sona").map((s) => s.text)
+    expect(texts).toEqual(["Sonali Bank"])
   })
 
   it("never suggests the exact text being typed", () => {

@@ -17,10 +17,10 @@ cron, queues, web push) · Zustand (UI state) · Recharts · Vitest.
   with last-write-wins conflict handling. Works fully offline; sign-in is
   optional.
 - **Accounts with provider logos** — cash, mobile money, bank, card, and
-  _person_ accounts. 25 bundled Bangladeshi provider marks (bKash, Nagad,
-  Rocket, the banks) picked automatically from an account's name, and an
-  icon registry generated from Wikimedia/Clearbit by
-  `scripts/fetch-provider-icons.mjs`.
+  _person_ accounts. 13 official Bangladeshi provider marks (bKash, Nagad,
+  Upay, DBBL, BRAC, EBL, Islami, Sonali, Bank Asia, Pubali, NRB Commercial,
+  Janata, Visa) bundled in `public/accounts/` and shown automatically when
+  an account's name matches a brand — nothing stored.
 - **Quick entry** — amount expressions (`120+80*2`), khata-note handover,
   transfer charges recorded as linked fee expenses, khata/description
   suggestions while you type (keyboard-aware chip bar on mobile).
@@ -65,7 +65,6 @@ Utility scripts (all run with `node scripts/<name>.mjs`):
 | Script                     | Purpose                                                                         |
 | -------------------------- | ------------------------------------------------------------------------------- |
 | `generate-sw-precache.mjs` | Regenerates the service worker precache at build                                |
-| `fetch-provider-icons.mjs` | Fetches provider logos → generated icon registry                                |
 | `generate-vapid-keys.mjs`  | Generates/rotates VAPID keys → `.env.local` + Supabase secrets                  |
 | `send-test-push.mjs`       | Local push tester: `node scripts/send-test-push.mjs <userId> [--bill <billId>]` |
 | `sync-brand.mjs`           | Syncs brand assets                                                              |

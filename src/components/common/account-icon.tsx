@@ -59,7 +59,14 @@ export function AccountIcon({
         title={provider.label}
         aria-hidden="true"
       >
-        <provider.Component />
+        {/* eslint-disable-next-line @next/next/no-img-element -- tiny
+            bundled brand mark; next/image adds no value at icon sizes */}
+        <img
+          src={provider.file}
+          alt=""
+          className="h-full w-full object-contain"
+          loading="lazy"
+        />
       </span>
     )
   }

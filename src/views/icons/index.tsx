@@ -1,16 +1,13 @@
-import { PROVIDER_ICONS } from "@/components/common/provider-icons.generated"
+import { PROVIDERS } from "@/components/common/provider-match"
 
 // Brand logos are trademarks of their respective owners; this gallery is a
-// reference of the marks bundled for account icons.
+// reference of the marks bundled for account icons (files live in
+// public/accounts/).
 
-const providers = Object.values(PROVIDER_ICONS).sort((a, b) =>
-  a.label.localeCompare(b.label)
-)
+const providers = [...PROVIDERS].sort((a, b) => a.label.localeCompare(b.label))
 
 /** The three places a logo actually appears, at the sizes the app uses. */
-function Preview({ id }: { id: string }) {
-  const provider = PROVIDER_ICONS[id]
-  if (!provider) return null
+function Preview({ file }: { file: string }) {
   const sizes = [
     { className: "size-9 rounded-lg border p-1", note: "lists" },
     { className: "size-7 rounded-full border p-0.5", note: "hero chips" },
@@ -24,7 +21,8 @@ function Preview({ id }: { id: string }) {
           title={s.note}
           className={`inline-flex items-center justify-center bg-background ${s.className}`}
         >
-          <provider.Component />
+          {/* eslint-disable-next-line @next/next/no-img-element -- tiny bundled brand mark */}
+          <img src={file} alt="" className="h-full w-full object-contain" />
         </span>
       ))}
     </div>
@@ -32,7 +30,6 @@ function Preview({ id }: { id: string }) {
 }
 
 export function IconsPage() {
-  const vectorCount = providers.filter((p) => p.vector).length
   return (
     <div className="page-stack">
       <header>
@@ -40,10 +37,13 @@ export function IconsPage() {
           Account logos
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-          Every provider mark bundled with the app — {providers.length} brands,{" "}
-          {vectorCount} as crisp vectors, the rest as full-colour images.
-          Accounts pick these in the logo picker, and an account whose name
-          matches a brand shows its mark automatically.
+          Every official provider mark bundled with the app — {providers.length}{" "}
+          brands. Accounts pick these in the logo picker, and an account whose
+          name matches a brand shows its mark automatically. To add one: drop
+          the file in{" "}
+          <code className="text-foreground/80">public/accounts/</code> and add
+          an entry in{" "}
+          <code className="text-foreground/80">provider-match.ts</code>.
         </p>
       </header>
 
@@ -53,20 +53,9 @@ export function IconsPage() {
             key={provider.id}
             className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs"
           >
-            <Preview id={provider.id} />
+            <Preview file={provider.file} />
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-base font-medium">
-                <span className="truncate">{provider.label}</span>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                    provider.vector
-                      ? "bg-income/10 text-income"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {provider.vector ? "vector" : "image"}
-                </span>
-              </p>
+              <p className="truncate text-base font-medium">{provider.label}</p>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 id: <code className="text-foreground/80">{provider.id}</code>
                 {provider.aliases.length > 0 ? (
@@ -82,9 +71,6 @@ export function IconsPage() {
       </ul>
 
       <p className="text-sm text-muted-foreground">
-        Brands without a usable public mark yet are listed in{" "}
-        <code className="text-foreground/80">scripts/provider-icons.json</code>{" "}
-        — adding artwork is one script run, then it ships with the app.{" "}
         <a href="/dashboard" className="text-primary hover:underline">
           Back to the app
         </a>
