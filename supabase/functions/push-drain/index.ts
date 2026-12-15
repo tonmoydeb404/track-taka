@@ -1,17 +1,21 @@
-// Per-minute drain for the push outbox (Supabase Cron: every minute).
+// Per-minute drain for the bill_push queue (Supabase Cron: every minute).
 //
-// The daily fan-out only queues rows; this function delivers them in small
-// batches so the worker's wall-clock limit never becomes the ceiling. Batches
-// are claimed atomically (FOR UPDATE SKIP LOCKED), so several drains can run
-// at once — capacity scales by frequency and batch size without double-sends.
+// The daily fan-out only queues messages; this function delivers them in
+// batches. pgmq semantics do the heavy lifting:
 //
-// Before sending, each row re-checks its bill: if another device already
-// settled the period (or the bill got snoozed/paused), the row is dropped —
-// three devices never wake you for one bill.
+//   read(queue, vt, qty)  → up to `qty` messages, invisible to other drains
+//                           for `vt` seconds (no double-sends, ever)
+//   delete(msg_ids)       → on success (or when a message is dead)
+//   read_ct               → pgmq counts reads; a message that came back 5+
+//                           times is dead-lettered (endpoint pruned)
 //
-// Rows retry up to 5 minutes on transient failures; dead endpoints (404/410)
-// prune their subscription and the row. Delivered rows are cleaned up by the
-// daily fan-out after a week.
+// Before sending, each message re-checks its bill: if another device already
+// settled the period (or the bill got snoozed/paused), it is dropped — three
+// devices never wake you for one bill.
+//
+// Supabase Queues is available on every plan; delivery through the browser
+// push services is free, so the only metered thing here is invocations
+// (~43K/month for the per-minute schedule, inside the 500K free quota).
 
 import { createClient } from "jsr:@supabase/supabase-js@2"
 import {
@@ -25,22 +29,29 @@ const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY")!
 const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY")!
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? "mailto:track-taka@app"
 
+const QUEUE = "bill_push"
+/** Hidden from other drains for 5 minutes while a batch is in flight. */
+const VISIBILITY_SECONDS = 300
 const BATCH = 100
 const CONCURRENCY = 20
+/** A message read this many times is dead — drop it, prune its endpoint. */
+const MAX_READS = 5
 
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
   auth: { persistSession: false },
 })
 
-type OutboxRow = {
-  id: number
-  endpoint: string
-  p256dh: string
-  auth: string
-  payload: Record<string, unknown>
-  bill_id: string
-  period_key: string
-  attempts: number
+type QueueMessage = {
+  msg_id: number
+  read_ct: number
+  message: {
+    endpoint: string
+    p256dh: string
+    auth: string
+    bill_id: string
+    period_key: string
+    notification: Record<string, unknown>
+  }
 }
 
 /** Today in Asia/Dhaka as a YYYY-MM-DD key (the app stores local day keys). */
@@ -50,21 +61,25 @@ function dhakaToday(): string {
   }).format(new Date())
 }
 
-async function sendOne(row: OutboxRow): Promise<"sent" | "gone" | "retry"> {
-  const payload = JSON.stringify(row.payload)
+async function sendOne(
+  msg: QueueMessage["message"],
+  p256dh: string,
+  auth: string
+): Promise<"sent" | "gone" | "retry"> {
+  const payload = JSON.stringify(msg.notification)
   try {
     const vapid = await generateVapidHeaders({
-      endpoint: row.endpoint,
+      endpoint: msg.endpoint,
       publicKey: VAPID_PUBLIC,
       privateKey: VAPID_PRIVATE,
       subject: VAPID_SUBJECT,
     })
     const request = await buildPushPayload({
       payload,
-      publicKey: row.p256dh,
-      authenticationSecret: row.auth,
+      publicKey: p256dh,
+      authenticationSecret: auth,
     })
-    const res = await fetch(row.endpoint, {
+    const res = await fetch(msg.endpoint, {
       ...request,
       method: "POST",
       headers: { ...request.headers, ...vapid, TTL: "604800" },
@@ -77,25 +92,34 @@ async function sendOne(row: OutboxRow): Promise<"sent" | "gone" | "retry"> {
 }
 
 Deno.serve(async () => {
-  // Claim a batch atomically: sent_at is set immediately (so a parallel
-  // drain never sees these rows) and reset when the row should retry.
-  const { data: claimed, error } = await admin.rpc("claim_push_outbox", {
-    p_limit: BATCH,
+  // Claim a batch: read messages hide from other drains for `vt` seconds.
+  const { data: claimed, error } = await admin.rpc("read_push_queue", {
+    qty: BATCH,
+    vt: VISIBILITY_SECONDS,
   })
   if (error) {
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500,
     })
   }
-  const rows = (claimed ?? []) as OutboxRow[]
-  if (rows.length === 0) {
-    return new Response(JSON.stringify({ sent: 0, skipped: 0, claimed: 0 }))
+  const messages = (claimed ?? []) as QueueMessage[]
+  if (messages.length === 0) {
+    return new Response(JSON.stringify({ sent: 0, skipped: 0, dead: 0 }))
   }
+
+  const deadIds = messages
+    .filter((m) => m.read_ct >= MAX_READS)
+    .map((m) => m.msg_id)
+  const goneEndpoints = messages
+    .filter((m) => m.read_ct >= MAX_READS)
+    .map((m) => m.message.endpoint)
+  const alive = messages.filter((m) => m.read_ct < MAX_READS)
+  const retriedIds: number[] = []
 
   // Re-check the bills this batch touches: settled elsewhere, snoozed or
   // paused means the push would arrive stale.
   const today = dhakaToday()
-  const billIds = [...new Set(rows.map((r) => r.bill_id))]
+  const billIds = [...new Set(alive.map((m) => m.message.bill_id))]
   const { data: billRows } = await admin
     .from("bills")
     .select("id, paidPeriods, snoozedUntil, active")
@@ -111,55 +135,67 @@ Deno.serve(async () => {
     ])
   )
 
-  const stale: number[] = []
-  const deliverable: OutboxRow[] = []
-  for (const row of rows) {
-    const bill = billById.get(row.bill_id)
-    const staleRow =
+  const skippedIds: number[] = []
+  const deliverable: QueueMessage[] = []
+  for (const msg of alive) {
+    const bill = billById.get(msg.message.bill_id)
+    const stale =
       !bill ||
       !bill.active ||
-      bill.paidPeriods.includes(row.period_key) ||
+      bill.paidPeriods.includes(msg.message.period_key) ||
       (bill.snoozedUntil !== null && bill.snoozedUntil >= today)
-    if (staleRow) stale.push(row.id)
-    else deliverable.push(row)
+    if (stale) skippedIds.push(msg.msg_id)
+    else deliverable.push(msg)
   }
 
   // Deliver with bounded concurrency.
-  const gone: string[] = []
-  const retry: number[] = []
+  const deleteIds = [...deadIds, ...skippedIds]
+  const goneEndpoints: string[] = []
   let sent = 0
   let index = 0
   const workers = Array.from(
     { length: Math.min(CONCURRENCY, deliverable.length) },
     async () => {
       while (index < deliverable.length) {
-        const row = deliverable[index++]
-        const result = await sendOne(row)
+        const msg = deliverable[index++]
+        const result = await sendOne(
+          msg.message,
+          msg.message.p256dh,
+          msg.message.auth
+        )
         if (result === "sent") sent += 1
-        else if (result === "gone") gone.push(row.endpoint)
-        else retry.push(row.id)
+        else if (result === "gone") {
+          goneEndpoints.push(msg.message.endpoint)
+          deleteIds.push(msg.msg_id)
+        } else {
+          // Left on the queue — the visibility timeout brings it back for
+          // the next drain, and read_ct eventually dead-letters it.
+          retriedIds.push(msg.msg_id)
+        }
       }
     }
   )
   await Promise.all(workers)
 
-  if (retry.length > 0) {
-    // Room for more attempts: give the rows back to the queue.
-    await admin.from("push_outbox").update({ sent_at: null }).in("id", retry)
+  if (deleteIds.length > 0) {
+    await admin.rpc("delete_push_messages", { msg_ids: deleteIds })
   }
-  if (gone.length > 0) {
-    await admin.from("push_subscriptions").delete().in("endpoint", gone)
+  if (goneEndpoints.length > 0) {
+    await admin
+      .from("push_subscriptions")
+      .delete()
+      .in("endpoint", goneEndpoints)
   }
-  // Claimed rows are already marked delivered — stale and gone included.
-  void stale
+  void retriedIds
 
   return new Response(
     JSON.stringify({
-      claimed: rows.length,
+      claimed: messages.length,
       sent,
-      skipped: stale.length,
-      retried: retry.length,
-      pruned: gone.length,
+      skipped: skippedIds.length,
+      dead: deadIds.length,
+      retried: retriedIds.length,
+      pruned: goneEndpoints.length,
     }),
     { headers: { "content-type": "application/json" } }
   )

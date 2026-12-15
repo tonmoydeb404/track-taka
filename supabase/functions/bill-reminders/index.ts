@@ -1,8 +1,9 @@
 // Daily fan-out for bill reminders: called by Supabase Cron (03:00 UTC /
 // 09:00 BST). This function does NOT send pushes — sending in one invocation
 // would hit the worker's wall-clock limit at scale. Instead it computes the
-// due (bill × device) pairs and inserts one row per push into
-// `push_outbox`; the per-minute `push-drain` function delivers them.
+// due (bill × device) pairs and pushes one message per push onto the
+// `bill_push` Supabase Queue (pgmq); the per-minute `push-drain` function
+// delivers them.
 //
 // Secrets (supabase secrets set): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY,
 // VAPID_SUBJECT (a mailto: address). SUPABASE_URL and
@@ -54,15 +55,15 @@ type SubscriptionRow = {
   auth: string
 }
 
-type OutboxRow = {
-  user_id: string
+type QueueMessage = {
   endpoint: string
-  secret: string
   p256dh: string
   auth: string
-  payload: Record<string, unknown>
+  secret: string
   bill_id: string
   period_key: string
+  /** Everything the service worker's showNotification needs, plus act. */
+  notification: Record<string, unknown>
 }
 
 Deno.serve(async () => {
@@ -97,7 +98,7 @@ Deno.serve(async () => {
     subsByUser.set(sub.user_id, list)
   }
 
-  const outbox: OutboxRow[] = []
+  const messages: QueueMessage[] = []
   let dueBills = 0
 
   for (const bill of (bills ?? []) as BillRow[]) {
@@ -136,18 +137,18 @@ Deno.serve(async () => {
           : `is due in ${daysUntil} day${daysUntil === 1 ? "" : "s"}`
     const taka = (bill.amount / 100).toLocaleString("en-US")
 
-    // One row per device: each carries that device's keys (for encryption)
-    // and secret, so its notification buttons act on its own authority.
+    // One message per device: each carries that device's keys (for payload
+    // encryption) and secret, so its notification buttons act on their own
+    // authority.
     for (const sub of subs) {
-      outbox.push({
-        user_id: bill.user_id,
+      messages.push({
         endpoint: sub.endpoint,
-        secret: sub.secret,
         p256dh: sub.p256dh,
         auth: sub.auth,
+        secret: sub.secret,
         bill_id: bill.id,
         period_key: periodKey,
-        payload: {
+        notification: {
           title: `${bill.name} ${when}`,
           body: `${taka} taka — pay it now or snooze until tomorrow.`,
           tag: `bill-${bill.id}-${periodKey}`,
@@ -169,15 +170,10 @@ Deno.serve(async () => {
     }
   }
 
-  // Housekeeping: drops of dead devices already pruned the subscription;
-  // here we only clear delivered rows older than a week.
-  await admin
-    .from("push_outbox")
-    .delete()
-    .lt("sent_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
-
-  if (outbox.length > 0) {
-    const { error } = await admin.from("push_outbox").insert(outbox)
+  if (messages.length > 0) {
+    const { error } = await admin.rpc("send_push_messages", {
+      msgs: messages as unknown as Json[],
+    })
     if (error) {
       return new Response(JSON.stringify({ error: error.message }), {
         status: 500,
@@ -185,7 +181,7 @@ Deno.serve(async () => {
     }
   }
 
-  return new Response(JSON.stringify({ dueBills, queued: outbox.length }), {
+  return new Response(JSON.stringify({ dueBills, queued: messages.length }), {
     headers: { "content-type": "application/json" },
   })
 })

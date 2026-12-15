@@ -64,53 +64,52 @@ create policy owner_manage_subscriptions on public.push_subscriptions
 create index if not exists push_subscriptions_user_idx
   on public.push_subscriptions (user_id);
 
--- ─── push outbox (fan-out → drain queue; server-only) ───────────────────────
--- The daily cron queues one row per (bill × device); the per-minute drain
--- delivers in small batches. Claiming uses SKIP LOCKED, so concurrent drains
--- scale horizontally without double-sends. Rows carry the subscription's
--- encryption keys, since delivery happens well after the fan-out.
+-- ─── Supabase Queues (pgmq): the reminder delivery queue ────────────────────
+-- The daily fan-out queues one message per (bill × device); the per-minute
+-- drain reads batches, delivers the pushes and deletes what is done. pgmq's
+-- visibility timeout makes concurrent drains safe and gives free retries —
+-- a message whose delivery fails comes back after VT and read_ct counts the
+-- attempts, so dead messages dead-letter themselves.
 
-create table if not exists public.push_outbox (
-  id          bigint      not null generated always as identity primary key,
-  user_id     uuid        not null,
-  endpoint    text        not null,
-  secret      text        not null default '',
-  p256dh      text        not null default '',
-  auth        text        not null default '',
-  payload     jsonb       not null,
-  bill_id     text        not null,
-  period_key  text        not null,
-  attempts    integer     not null default 0,
-  created_at  timestamptz not null default now(),
-  sent_at     timestamptz
-);
+create extension if not exists pgmq;
 
--- Server-only table: RLS on, no policies — only the service role (the Edge
--- Functions) can touch it.
-alter table public.push_outbox enable row level security;
+do $$
+begin
+  perform pgmq.create('bill_push');
+exception
+  when duplicate_object then null; -- queue already exists
+end;
+$$;
 
-create index if not exists push_outbox_pending_idx
-  on public.push_outbox (created_at)
-  where sent_at is null;
-create index if not exists push_outbox_bill_idx
-  on public.push_outbox (bill_id);
-
--- Atomic batch claim for the drain: mark rows delivered and hand them back.
-create or replace function public.claim_push_outbox(p_limit integer)
-returns setof public.push_outbox
+-- Thin wrappers so the service-role Edge Functions can work with the queue
+-- through the Data API. Service-role only: anon/authenticated are revoked.
+create or replace function public.send_push_messages(msgs jsonb[])
+returns setof bigint
 language sql
 as $$
-  update public.push_outbox
-  set sent_at = now(), attempts = attempts + 1
-  where id in (
-    select id from public.push_outbox
-    where sent_at is null and attempts < 5
-    order by created_at
-    limit p_limit
-    for update skip locked
-  )
-  returning *;
+  select pgmq.send_batch('bill_push', msgs);
 $$;
+
+create or replace function public.read_push_queue(qty integer, vt integer)
+returns setof pgmq.message_record
+language sql
+as $$
+  select pgmq.read('bill_push', vt, qty);
+$$;
+
+create or replace function public.delete_push_messages(msg_ids bigint[])
+returns setof bigint
+language sql
+as $$
+  select pgmq.delete('bill_push', msg_ids);
+$$;
+
+revoke execute on function public.send_push_messages(jsonb[])
+  from anon, authenticated, public;
+revoke execute on function public.read_push_queue(integer, integer)
+  from anon, authenticated, public;
+revoke execute on function public.delete_push_messages(bigint[])
+  from anon, authenticated, public;
 
 -- ─── crons: daily fan-out + per-minute drain ────────────────────────────────
 -- 03:00 UTC is 09:00 in Bangladesh (no DST). cron.schedule replaces any job
