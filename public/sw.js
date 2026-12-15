@@ -39,7 +39,8 @@ const KNOWN_CACHES = [SHELL_CACHE, STATIC_CACHE, RUNTIME_CACHE]
 const FALLBACK_PAGES = ["/", "/dashboard"]
 
 /** Public assets every install needs: the offline fallback, the manifest,
- * and the icons (splash screen + Apple touch icon work offline too). */
+ * the icons, and the provider logo sprite (every account logo renders from
+ * one cell of it — the whole logo feature works offline). */
 const PUBLIC_PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -49,6 +50,7 @@ const PUBLIC_PRECACHE = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
+  "/accounts/logos-sprite.png",
 ]
 
 const PRECACHE_MANIFEST_URL = "/sw-precache.json"
@@ -110,6 +112,14 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(cacheFirst(request, STATIC_CACHE, STATIC_LIMIT))
+    return
+  }
+
+  // Account provider logos are precached and effectively immutable (a
+  // deploy refreshes the precache), so they serve cache-first and work
+  // offline on first install.
+  if (url.pathname.startsWith("/accounts/")) {
+    event.respondWith(cacheFirst(request, SHELL_CACHE, STATIC_LIMIT))
     return
   }
 
@@ -441,3 +451,104 @@ function stripSearch(request) {
   url.search = ""
   return new Request(url, { method: "GET" })
 }
+
+// ─── Bill reminders (web push) ───────────────────────────────────────────
+//
+// The daily Supabase cron calls an Edge Function that pushes a JSON payload:
+//
+//   {
+//     title, body, tag,
+//     url: "/dashboard/bills?due=<billId>",       // plain tap: due drawer
+//     payUrl: "/dashboard/bills?add=expense&pay=<billId>", // "Mark as paid"
+//     actions: [{ action: "paid", title: "Mark as paid" },
+//               { action: "later", title: "Remind me tomorrow" }],
+//     act: {                                      // headless snooze
+//       url: "<functions>/bill-action",
+//       endpoint, secret, billId, periodKey
+//     }
+//   }
+//
+// "Remind me tomorrow" snoozes headlessly — the POST marks the snooze and
+// the notification just clears. "Mark as paid" and a plain tap open the
+// app: the prefilled quick-create, or the due drawer with the same choices.
+
+self.addEventListener("push", (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    data = { body: event.data ? event.data.text() : "" }
+  }
+
+  event.waitUntil(
+    (async () => {
+      // The app is open and visible? Skip the system notification — the
+      // page surfaces the bill itself (the due drawer opens via postMessage).
+      const clientList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      })
+      const visible = clientList.find(
+        (client) => client.visibilityState === "visible"
+      )
+      if (visible && data.billId) {
+        visible.postMessage({ type: "bill-reminder", billId: data.billId })
+        return
+      }
+
+      await self.registration.showNotification(data.title || "Bill reminder", {
+        body: data.body || "",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
+        tag: data.tag || "bill-reminder",
+        data,
+        actions: data.actions || [],
+      })
+    })()
+  )
+})
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close()
+  const data = event.notification.data || {}
+  const act = data.act || {}
+  const action = event.action
+
+  if (action === "later" && act.url) {
+    // Headless snooze: quiet through tomorrow, then the schedule resumes.
+    event.waitUntil(
+      fetch(act.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          endpoint: act.endpoint,
+          secret: act.secret,
+          billId: act.billId,
+          periodKey: act.periodKey,
+          action: "snooze",
+        }),
+      }).catch(() => {})
+    )
+    return
+  }
+
+  const target =
+    action === "paid" && data.payUrl
+      ? data.payUrl
+      : data.url || "/dashboard/bills"
+  event.waitUntil(
+    (async () => {
+      const clientList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      })
+      for (const client of clientList) {
+        if ("focus" in client) {
+          await client.focus()
+          return client.navigate(target)
+        }
+      }
+      await self.clients.openWindow(target)
+    })()
+  )
+})

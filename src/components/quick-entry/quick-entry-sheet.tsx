@@ -6,6 +6,8 @@ import { CalendarIcon, ClockIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { AccountDialog } from "@/components/accounts"
+import { fireConfetti } from "@/components/common/confetti"
+import { NoteSuggestions } from "@/components/common/note-suggestions"
 import { AccountPicker } from "@/components/quick-entry/account-picker"
 import { OperatorKeys } from "@/components/common/operator-keys"
 import { AmountInput } from "@/components/quick-entry/amount-input"
@@ -31,15 +33,27 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   useAccounts,
+  useBillActions,
+  useFeeForTransaction,
   useIsMobile,
   useNoteActions,
+  useNoteSuggestions,
   useQuickEntryParams,
   useTransaction,
   useTransactionActions,
 } from "@/hooks"
-import { useRxQuery, type AccountDoc, type NoteDoc, type TransactionDoc, type TransactionType } from "@/lib/db"
 import {
+  useRxQuery,
+  type AccountDoc,
+  type BillDoc,
+  type NoteDoc,
+  type TransactionDoc,
+  type TransactionType,
+} from "@/lib/db"
+import {
+  billStatus,
   categoriesFor,
+  dayKey,
   formatDate,
   formatMoney,
   formatTime,
@@ -89,13 +103,28 @@ function savedToastLabel(
   return `Expense saved — ${formatMoney(amount)}${tail}`
 }
 
+/** Default description for a transfer's charge expense. */
+function chargeLabel(
+  transfer: { accountId: string; toAccountId: string | null },
+  accounts: AccountDoc[]
+): string {
+  const from = accounts.find((a) => a.id === transfer.accountId)?.name
+  const to = accounts.find((a) => a.id === transfer.toAccountId)?.name
+  const leg = from && to ? `${from} → ${to}` : undefined
+  return leg ? `Transfer charge · ${leg}` : "Transfer charge"
+}
+
 /** Initial form values, resolved from the loaded accounts/transaction. */
 function initialFormState(
   type: TransactionType,
   tx: TransactionDoc | null,
   accounts: AccountDoc[],
   /** A khata row the new transaction starts from. */
-  prefill: NoteDoc | null
+  prefill: NoteDoc | null,
+  /** The charge linked to `tx`, when editing a transfer that has one. */
+  fee: TransactionDoc | null,
+  /** A recurring bill being paid — the entry starts from its defaults. */
+  bill: BillDoc | null
 ) {
   if (tx) {
     return {
@@ -104,8 +133,22 @@ function initialFormState(
       categoryId: tx.categoryId,
       accountId: tx.accountId,
       toAccountId: tx.toAccountId,
+      fee: fee ? String(paisaToTaka(fee.amount)) : "",
       description: tx.description,
       date: new Date(tx.date),
+    }
+  }
+
+  if (bill) {
+    return {
+      type: "expense" as TransactionType,
+      amount: String(paisaToTaka(bill.amount)),
+      categoryId: bill.categoryId,
+      accountId: bill.accountId,
+      toAccountId: null,
+      fee: "",
+      description: bill.name,
+      date: new Date(),
     }
   }
 
@@ -118,6 +161,7 @@ function initialFormState(
     categoryId: categoriesFor(catKind)[0]?.id ?? null,
     accountId: first?.id ?? null,
     toAccountId: second?.id ?? first?.id ?? null,
+    fee: "",
     description: "",
     date: new Date(),
   }
@@ -178,8 +222,11 @@ export function QuickEntrySheet() {
       </ResponsiveDialog>
 
       {/* Sibling of the quick-entry sheet, not inside it: the transaction
-          form opens this when the device has no account to record on. */}
+          form opens this when the device has no account to record on. The
+          key remounts it per open so a half-filled form never survives a
+          close without saving. */}
       <AccountDialog
+        key={String(addingAccount)}
         open={addingAccount}
         editing={null}
         onOpenChange={setAddingAccount}
@@ -204,8 +251,16 @@ function QuickEntryForm({
   fromNoteId,
   onCreateAccount,
 }: QuickEntryFormProps) {
+  const entry = useQuickEntryParams()
   const accountsQuery = useAccounts()
   const { transaction, isLoading: txLoading } = useTransaction(editingTxId)
+  const { fee: existingFee, isLoading: feeLoading } = useFeeForTransaction(
+    transaction?.type === "transfer" ? transaction.id : null
+  )
+  const billId = entry.billId
+  const billQuery = useRxQuery<BillDoc>(
+    useCallback((db) => (billId ? db.bills.findOne(billId) : null), [billId])
+  )
   const prefillQuery = useRxQuery<NoteDoc>(
     useCallback(
       (db) => (fromNoteId ? db.notes.findOne(fromNoteId) : null),
@@ -216,6 +271,8 @@ function QuickEntryForm({
   if (
     accountsQuery.isLoading ||
     txLoading ||
+    feeLoading ||
+    (billId !== null && billQuery.isLoading) ||
     (fromNoteId !== null && prefillQuery.isLoading)
   ) {
     return (
@@ -258,6 +315,8 @@ function QuickEntryForm({
       accounts={accountsQuery.data}
       prefill={prefillQuery.data[0] ?? null}
       fromNoteId={fromNoteId}
+      existingFee={existingFee}
+      bill={billId ? (billQuery.data[0] ?? null) : null}
     />
   )
 }
@@ -268,6 +327,10 @@ interface QuickEntryFieldsProps {
   accounts: AccountDoc[]
   prefill: NoteDoc | null
   fromNoteId: string | null
+  /** The charge linked to `editingTx`, when editing a transfer with one. */
+  existingFee: TransactionDoc | null
+  /** A recurring bill being paid — settles on save, confetti on success. */
+  bill: BillDoc | null
 }
 
 function QuickEntryFields({
@@ -276,15 +339,26 @@ function QuickEntryFields({
   accounts,
   prefill,
   fromNoteId,
+  existingFee,
+  bill,
 }: QuickEntryFieldsProps) {
   const entry = useQuickEntryParams()
-  const { create, update, remove } = useTransactionActions()
+  const { create, update, remove, setTransferFee, restore } =
+    useTransactionActions()
+  const { settle, unsettle } = useBillActions()
   const { remove: removeNote } = useNoteActions()
   const isMobile = useIsMobile()
   const editing = Boolean(editingTx)
 
   const initial = React.useState(() =>
-    initialFormState(initialType, editingTx, accounts, prefill)
+    initialFormState(
+      initialType,
+      editingTx,
+      accounts,
+      prefill,
+      existingFee,
+      bill
+    )
   )[0]
 
   const [type, setType] = React.useState<TransactionType>(initial.type)
@@ -298,9 +372,18 @@ function QuickEntryFields({
   const [toAccountId, setToAccountId] = React.useState<string | null>(
     initial.toAccountId
   )
+  const [fee, setFee] = React.useState(initial.fee)
   const [description, setDescription] = React.useState(initial.description)
   const [date, setDate] = React.useState<Date>(initial.date)
   const [submitted, setSubmitted] = React.useState(false)
+
+  // Note suggestions from the khata + earlier descriptions.
+  const { suggest } = useNoteSuggestions()
+  const [noteFocused, setNoteFocused] = React.useState(false)
+  const [noteHighlighted, setNoteHighlighted] = React.useState(0)
+  const [noteDismissed, setNoteDismissed] = React.useState(false)
+  const noteSuggestions =
+    noteFocused && !noteDismissed ? suggest(description) : []
 
   const submitLockRef = React.useRef(false) // double-submit lock
   const amountInputRef = React.useRef<HTMLInputElement>(null)
@@ -338,7 +421,10 @@ function QuickEntryFields({
     Boolean(
       accountId && effectiveToAccountId && accountId !== effectiveToAccountId
     )
-  const canSave = amountValid && accountsValid
+  // Empty (or zero) means "no charge"; a parseable value must be positive.
+  const feeValue = fee.trim() === "" ? 0 : (parseMoneyInput(fee) ?? -1)
+  const feeValid = feeValue >= 0
+  const canSave = amountValid && accountsValid && feeValid
 
   const handleTypeChange = (next: string) => {
     if (!next || next === type) return
@@ -376,11 +462,33 @@ function QuickEntryFields({
       description: description.trim(),
       date: date.toISOString(),
     }
+    // Only a transfer can carry a charge; it is an expense on the source
+    // account, linked back to the transfer.
+    const wantsFee = type === "transfer" && feeValue > 0
 
     try {
       if (editingTx) {
         const before = editingTx
+        const beforeFee = existingFee
         await update(editingTx.id, draft)
+        // Reconcile the charge with the (possibly changed) fee input, and
+        // keep it on the transfer's new date/source account.
+        const feeAfter =
+          type === "transfer"
+            ? await setTransferFee(
+                {
+                  id: editingTx.id,
+                  accountId: draft.accountId,
+                  date: draft.date,
+                  description: draft.description,
+                },
+                wantsFee ? feeValue : 0,
+                chargeLabel(
+                  { accountId, toAccountId: effectiveToAccountId },
+                  accounts
+                )
+              )
+            : null
         entry.close()
         toast("Transaction updated", {
           action: {
@@ -396,6 +504,23 @@ function QuickEntryFields({
                   description: before.description,
                   date: before.date,
                 })
+                // Undo the charge to exactly what it was before the edit.
+                if (!beforeFee) {
+                  if (feeAfter) await remove(feeAfter.id)
+                } else if (feeAfter) {
+                  await update(feeAfter.id, {
+                    type: "expense",
+                    amount: beforeFee.amount,
+                    categoryId: beforeFee.categoryId,
+                    accountId: beforeFee.accountId,
+                    toAccountId: null,
+                    feeForId: beforeFee.feeForId,
+                    description: beforeFee.description,
+                    date: beforeFee.date,
+                  })
+                } else {
+                  await restore(beforeFee)
+                }
                 toast("Change reverted")
               } catch (err) {
                 toast.error(
@@ -409,17 +534,67 @@ function QuickEntryFields({
       }
 
       const tx = await create(draft)
+      let createdFee: TransactionDoc | null = null
+      if (wantsFee) {
+        createdFee = await setTransferFee(
+          tx,
+          feeValue,
+          chargeLabel(tx, accounts)
+        )
+      }
+      // Paying a recurring bill: mark this period settled and celebrate.
+      let settledPeriod: { month: string; dueDay: number } | null = null
+      if (bill) {
+        const status = billStatus(bill, dayKey(new Date()))
+        if (status.next) {
+          settledPeriod = {
+            month: status.next.month,
+            dueDay: status.next.dueDay,
+          }
+          await settle(bill.id, settledPeriod.month, settledPeriod.dueDay)
+        }
+      }
       // The khata row was handed over — clear it off the sheet. If this
       // fails, the row simply stays and can be recorded again.
       if (fromNoteId) {
         void removeNote(fromNoteId).catch(() => {})
       }
       entry.close()
+      if (bill) {
+        fireConfetti()
+        toast(`${bill.name} paid — ${formatMoney(amountValue)}`, {
+          action: {
+            label: "Undo",
+            onClick: async () => {
+              try {
+                // The charge goes first so the link never dangles.
+                if (createdFee) await remove(createdFee.id)
+                await remove(tx.id)
+                if (bill && settledPeriod) {
+                  await unsettle(
+                    bill.id,
+                    settledPeriod.month,
+                    settledPeriod.dueDay
+                  )
+                }
+                toast("Transaction removed")
+              } catch (err) {
+                toast.error(
+                  err instanceof Error ? err.message : "Could not undo"
+                )
+              }
+            },
+          },
+        })
+        return
+      }
       toast(savedToastLabel(type, amountValue, description.trim()), {
         action: {
           label: "Undo",
           onClick: async () => {
             try {
+              // The charge goes first so the link never dangles.
+              if (createdFee) await remove(createdFee.id)
               await remove(tx.id)
               toast("Transaction removed")
             } catch (err) {
@@ -436,11 +611,13 @@ function QuickEntryFields({
 
   const saveLabel = editing
     ? "Save changes"
-    : type === "expense"
-      ? "Save expense"
-      : type === "income"
-        ? "Save income"
-        : "Save transfer"
+    : bill && type === "expense"
+      ? `Pay ${bill.name}`
+      : type === "expense"
+        ? "Save expense"
+        : type === "income"
+          ? "Save income"
+          : "Save transfer"
 
   return (
     <>
@@ -550,12 +727,27 @@ function QuickEntryFields({
                   Choose two different accounts
                 </p>
               )}
+              {accounts.find((a) => a.id === accountId)?.type === "person" ? (
+                <p className="text-xs text-muted-foreground">
+                  Repayment from{" "}
+                  {accounts.find((a) => a.id === accountId)?.name} — counted as
+                  money coming back, not income.
+                </p>
+              ) : null}
               <AccountPicker
                 label="To"
                 value={effectiveToAccountId}
                 onChange={setToAccountId}
                 excludeAccountId={accountId}
               />
+              {accounts.find((a) => a.id === effectiveToAccountId)?.type ===
+              "person" ? (
+                <p className="text-xs text-muted-foreground">
+                  Lending to{" "}
+                  {accounts.find((a) => a.id === effectiveToAccountId)?.name} —
+                  it leaves your balance but is not spending.
+                </p>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -566,6 +758,51 @@ function QuickEntryFields({
             </div>
           )}
 
+          {/* 4b. Transfer charge — an expense on the source account, linked
+                 back to this transfer. */}
+          {type === "transfer" ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="qe-fee">
+                Charge / fee <span className="font-normal">(optional)</span>
+              </Label>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  ৳
+                </span>
+                <Input
+                  id="qe-fee"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={fee}
+                  onChange={(e) =>
+                    setFee(sanitizeMoneyExpression(e.target.value))
+                  }
+                  placeholder="0"
+                  aria-invalid={submitted && !feeValid}
+                  className="pl-8"
+                />
+              </div>
+              {submitted && !feeValid ? (
+                <p className="text-xs text-expense" role="alert">
+                  Enter a valid charge, or leave it empty.
+                </p>
+              ) : feeValue > 0 ? (
+                <p className="tnum text-xs text-muted-foreground">
+                  {formatMoney(amountValue + feeValue)} leaves the account you
+                  send from; saved as a Fees expense linked to this transfer.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  e.g. the bKash send-money charge, so balances stay exact.
+                </p>
+              )}
+            </div>
+          ) : null}
+
           {/* 5. Description */}
           <div className="space-y-1.5">
             <Label
@@ -574,13 +811,71 @@ function QuickEntryFields({
             >
               Note <span className="font-normal">(optional)</span>
             </Label>
-            <Input
-              id="qe-note"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Lunch at office"
-              maxLength={120}
-            />
+            <div className="relative">
+              <Input
+                id="qe-note"
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value)
+                  setNoteHighlighted(0)
+                  if (noteDismissed) setNoteDismissed(false)
+                }}
+                onFocus={() => {
+                  setNoteFocused(true)
+                  setNoteHighlighted(0)
+                  setNoteDismissed(false)
+                }}
+                onBlur={() => setNoteFocused(false)}
+                onKeyDown={(e) => {
+                  if (noteFocused && noteSuggestions.length > 0) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault()
+                      setNoteHighlighted((h) =>
+                        Math.min(h + 1, noteSuggestions.length - 1)
+                      )
+                      return
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault()
+                      setNoteHighlighted((h) => Math.max(h - 1, 0))
+                      return
+                    }
+                    if (e.key === "Enter") {
+                      // Accept instead of submitting the form; the next
+                      // Enter (list now empty) saves as before.
+                      e.preventDefault()
+                      const picked =
+                        noteSuggestions[
+                          Math.min(noteHighlighted, noteSuggestions.length - 1)
+                        ]
+                      if (picked) setDescription(picked.text)
+                      return
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault()
+                      setNoteDismissed(true)
+                      return
+                    }
+                  }
+                }}
+                placeholder="e.g. Lunch at office"
+                maxLength={120}
+                aria-autocomplete="list"
+                aria-expanded={
+                  noteFocused && noteSuggestions.length > 0 ? true : undefined
+                }
+              />
+              {noteFocused && noteSuggestions.length > 0 ? (
+                <NoteSuggestions
+                  suggestions={noteSuggestions}
+                  highlightedIndex={noteHighlighted}
+                  onSelect={(text) => {
+                    setDescription(text)
+                    setNoteDismissed(true)
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
 
           {/* 6. Date & time */}
@@ -658,8 +953,20 @@ function QuickEntryFields({
         </form>
       </ResponsiveDialogBody>
 
-      {/* Sticky save — submits the form via its id */}
-      <ResponsiveDialogFooter>
+      {/* Sticky save — submits the form via its id. Paying a bill adds an
+          explicit Skip: the prefilled entry can be dropped without recording
+          or settling anything. */}
+      <ResponsiveDialogFooter className="flex-col gap-2 sm:flex-row">
+        {bill && !editing ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full text-muted-foreground sm:w-auto"
+            onClick={() => entry.close()}
+          >
+            Skip — don't record
+          </Button>
+        ) : null}
         <Button
           type="submit"
           form="quick-entry-form"

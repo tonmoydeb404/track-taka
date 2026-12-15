@@ -3,7 +3,7 @@
 import { useMemo } from "react"
 
 import { useDatabase, type BudgetDoc } from "@/lib/db"
-import { getCategory, isMonthKey } from "@/lib/domain"
+import { TOTAL_BUDGET_CATEGORY_ID, getCategory, isMonthKey } from "@/lib/domain"
 
 export function useBudgetActions() {
   const db = useDatabase()
@@ -15,30 +15,39 @@ export function useBudgetActions() {
     }
 
     return {
-      /** Create the budget for a category and month, or change its limit. */
+      /**
+       * Create the plan for a category (or the overall plan) starting at
+       * `effectiveFrom`, or change its limit. Months after `effectiveFrom`
+       * inherit the new limit; earlier months keep whatever governed them.
+       */
       async set(
         categoryId: string,
-        month: string,
+        effectiveFrom: string,
         limit: number
       ): Promise<void> {
-        if (getCategory(categoryId)?.kind !== "expense") {
+        if (
+          categoryId !== TOTAL_BUDGET_CATEGORY_ID &&
+          getCategory(categoryId)?.kind !== "expense"
+        ) {
           throw new Error("Budgets are for expense categories")
         }
-        if (!isMonthKey(month)) throw new Error("Invalid month")
+        if (!isMonthKey(effectiveFrom)) throw new Error("Invalid month")
         if (!Number.isInteger(limit) || limit < 1) {
           throw new Error("Limit must be greater than zero")
         }
         await requireDb().budgets.upsert({
           categoryId,
-          month,
+          effectiveFrom,
           limit,
           updatedAt: new Date().toISOString(),
         } as BudgetDoc)
       },
 
-      async remove(categoryId: string, month: string): Promise<void> {
+      /** Deletes the plan row starting at `effectiveFrom`. Months it governed
+       * fall back to the previous plan (or to having none). */
+      async remove(categoryId: string, effectiveFrom: string): Promise<void> {
         const doc = await requireDb()
-          .budgets.findOne(`${categoryId}|${month}`)
+          .budgets.findOne(`${categoryId}|${effectiveFrom}`)
           .exec()
         await doc?.remove()
       },

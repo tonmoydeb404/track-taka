@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { AccountIcon } from "@/components/common/account-icon"
 import { ExpressionHint } from "@/components/common/expression-hint"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -29,10 +30,16 @@ import {
   parseMoneyInput,
   sanitizeMoneyExpression,
 } from "@/lib/domain"
-import { useAccountActions } from "@/hooks"
 import { cn } from "@/lib/utils"
+import { useAccountActions } from "@/hooks"
 
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, PRESET_COLORS } from "@/lib/domain"
+import {
+  matchProviderName,
+  providerAccountType,
+  providerNameSuggestions,
+} from "@/components/common/provider-match"
+import { NoteSuggestions } from "@/components/common/note-suggestions"
 
 interface AccountFormState {
   name: string
@@ -78,6 +85,40 @@ export function AccountDialog({
     name?: string
     openingBalance?: string
   }>({})
+
+  const isPerson = form.type === "person"
+
+  // An exact provider match supplies the official logo and replaces the
+  // colour picker — the mark's own colours take over from a chosen tint.
+  const provider = matchProviderName(form.name)
+
+  // Name suggestions from the provider registry: typing "bka" offers
+  // "bKash", accepting it names the account canonically and attaches the
+  // logo. Typing the full name (or alias) attaches the logo silently.
+  const [nameFocused, setNameFocused] = useState(false)
+  const [nameHighlighted, setNameHighlighted] = useState(0)
+  const [nameDismissed, setNameDismissed] = useState(false)
+  const nameSuggestions =
+    nameFocused && !nameDismissed ? providerNameSuggestions(form.name) : []
+
+  // A name that exactly matches a provider (typed fully or picked from the
+  // suggestions) snaps the type along — bKash is mobile money, BRAC Bank is
+  // a bank. Only name changes apply it, so a manual type choice sticks
+  // until the name matches something else.
+  const applyName = (value: string) => {
+    const provider = matchProviderName(value)
+    setForm((f) => ({
+      ...f,
+      name: value,
+      type: provider ? providerAccountType(provider) : f.type,
+    }))
+    setNameHighlighted(0)
+  }
+
+  const changeName = (value: string) => {
+    applyName(value)
+    if (nameDismissed) setNameDismissed(false)
+  }
 
   const save = async () => {
     const nextErrors: typeof errors = {}
@@ -134,15 +175,60 @@ export function AccountDialog({
         </ResponsiveDialogHeader>
 
         <ResponsiveDialogBody className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
+          <div className="relative flex flex-col gap-1.5">
             <Label htmlFor="account-name">Name</Label>
             <Input
               id="account-name"
-              placeholder="e.g. bKash, Cash wallet"
+              placeholder={isPerson ? "e.g. Rakib" : "e.g. bKash, Cash wallet"}
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => changeName(e.target.value)}
+              onFocus={() => {
+                setNameFocused(true)
+                setNameHighlighted(0)
+                setNameDismissed(false)
+              }}
+              onBlur={() => setNameFocused(false)}
+              onKeyDown={(e) => {
+                if (!nameFocused || nameSuggestions.length === 0) return
+                if (e.key === "ArrowDown") {
+                  e.preventDefault()
+                  setNameHighlighted((h) =>
+                    Math.min(h + 1, nameSuggestions.length - 1)
+                  )
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault()
+                  setNameHighlighted((h) => Math.max(h - 1, 0))
+                } else if (e.key === "Enter") {
+                  e.preventDefault()
+                  const picked =
+                    nameSuggestions[
+                      Math.min(nameHighlighted, nameSuggestions.length - 1)
+                    ]
+                  if (picked) {
+                    applyName(picked.text)
+                    setNameDismissed(true)
+                  }
+                } else if (e.key === "Escape") {
+                  e.preventDefault()
+                  setNameDismissed(true)
+                }
+              }}
               aria-invalid={!!errors.name}
+              aria-autocomplete="list"
+              aria-expanded={
+                nameFocused && nameSuggestions.length > 0 ? true : undefined
+              }
             />
+            {nameFocused && nameSuggestions.length > 0 ? (
+              <NoteSuggestions
+                suggestions={nameSuggestions}
+                highlightedIndex={nameHighlighted}
+                onSelect={(text) => {
+                  applyName(text)
+                  setNameDismissed(true)
+                }}
+              />
+            ) : null}
             {errors.name ? (
               <p className="text-xs text-destructive">{errors.name}</p>
             ) : null}
@@ -167,38 +253,57 @@ export function AccountDialog({
                 ))}
               </SelectContent>
             </Select>
+            {isPerson ? (
+              <p className="text-xs text-muted-foreground">
+                Money someone is holding for you. Lend with a transfer to them,
+                record repayments as transfers back — it never counts as
+                spending or income, and stays out of your total balance.
+              </p>
+            ) : null}
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Colour</Label>
-            <div
-              className="flex items-center gap-2"
-              role="radiogroup"
-              aria-label="Account colour"
-            >
-              {PRESET_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={form.color === c}
-                  aria-label={`Colour ${c}`}
-                  onClick={() => setForm((f) => ({ ...f, color: c }))}
-                  className={cn(
-                    "flex size-9 items-center justify-center rounded-full transition-shadow pointer-coarse:size-11",
-                    form.color === c
-                      ? "ring-2 ring-ring ring-offset-2 ring-offset-background"
-                      : "ring-1 ring-border hover:ring-muted-foreground/50"
-                  )}
-                >
-                  <span
-                    className="h-5 w-5 rounded-full"
-                    style={{ backgroundColor: c }}
-                  />
-                </button>
-              ))}
+          {provider ? (
+            <div className="flex flex-col gap-1.5">
+              <Label id="account-logo-label">Logo</Label>
+              <div className="flex min-h-9 items-center gap-3">
+                <AccountIcon type={form.type} name={form.name} />
+                <p className="text-sm text-muted-foreground">
+                  {provider.label} — matched from the name
+                </p>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <Label id="account-color-label">Color</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="account-color-label"
+                className="flex flex-wrap gap-2"
+              >
+                {PRESET_COLORS.map((color) => {
+                  const on = color === form.color
+                  return (
+                    <button
+                      key={color}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      aria-label={color}
+                      onClick={() => setForm((f) => ({ ...f, color }))}
+                      className={cn(
+                        "size-7 rounded-full border transition-transform select-none active:scale-95",
+                        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        on
+                          ? "ring-2 ring-ring ring-offset-2 ring-offset-background"
+                          : ""
+                      )}
+                      style={{ backgroundColor: color }}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="account-balance">Opening balance</Label>
@@ -232,7 +337,9 @@ export function AccountDialog({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                What the account holds right now, before any tracked activity.
+                {isPerson
+                  ? "What they are holding right now — money they owe you — before any tracked activity."
+                  : "What the account holds right now, before any tracked activity."}
               </p>
             )}
           </div>

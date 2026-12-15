@@ -3,6 +3,7 @@
 import { Check, Eraser, MoreVertical, Trash2 } from "lucide-react"
 import * as React from "react"
 
+import { NoteSuggestions } from "@/components/common/note-suggestions"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -14,6 +15,7 @@ import { useKeyboardOpen } from "@/hooks/use-keyboard-open"
 import {
   formatMoney,
   hasOperator,
+  type NoteSuggestion,
   parseMoneyInput,
   sanitizeMoneyExpression,
 } from "@/lib/domain"
@@ -36,6 +38,8 @@ interface NotePaperProps {
   onClear: () => void
   /** Persists the draft row when it has content (blur / Enter). */
   onCommitDraft: () => void
+  /** Earlier notes and descriptions matching what is being typed. */
+  suggest: (query: string) => NoteSuggestion[]
 }
 
 /** Item | Price | ⋯ menu. Fixed widths, so the price keeps its room. */
@@ -70,15 +74,29 @@ export function NotePaper({
   onRecordRow,
   onClear,
   onCommitDraft,
+  suggest,
 }: NotePaperProps) {
   const noteRefs = React.useRef(new Map<string, HTMLInputElement | null>())
   const priceRefs = React.useRef(new Map<string, HTMLInputElement | null>())
   const keyboardOpen = useKeyboardOpen()
 
+  // Suggestion state for the Item column: which cell is writing, which
+  // option the arrow keys point at, and a per-row dismissal (Escape) that
+  // the next keystroke lifts.
+  const [activeNoteId, setActiveNoteId] = React.useState<string | null>(null)
+  const [highlighted, setHighlighted] = React.useState(0)
+  const [dismissedFor, setDismissedFor] = React.useState<string | null>(null)
+
   const focusNote = (id: string) => noteRefs.current.get(id)?.focus()
   const focusPrice = (id: string) => priceRefs.current.get(id)?.focus()
 
   const draftRow = rows.find((row) => row.id === DRAFT_ID)
+
+  const activeRow =
+    activeNoteId !== null ? rows.find((row) => row.id === activeNoteId) : null
+  const suggestions =
+    activeRow && dismissedFor !== activeRow.id ? suggest(activeRow.note) : []
+  const suggestionsOpen = suggestions.length > 0
 
   /**
    * An empty row right under the draft while it has something in it (or a
@@ -97,7 +115,10 @@ export function NotePaper({
 
   /**
    * Enter walks the sheet the way you fill it in: Item → Price → the next
-   * row's Item (committing the draft on the way).
+   * row's Item (committing the draft on the way). While suggestions are
+   * open the arrows point through them and Enter accepts first — the
+   * accepted text lands in the cell, the list empties (it never suggests
+   * the exact text), and the next Enter walks on to the price.
    */
   const handleLineKeyDown = (
     row: KhataRow,
@@ -105,6 +126,30 @@ export function NotePaper({
     field: "note" | "amount",
     e: React.KeyboardEvent<HTMLInputElement>
   ) => {
+    if (field === "note" && activeNoteId === row.id && suggestionsOpen) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault()
+        setHighlighted((h) => Math.min(h + 1, suggestions.length - 1))
+        return
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault()
+        setHighlighted((h) => Math.max(h - 1, 0))
+        return
+      }
+      if (e.key === "Enter") {
+        e.preventDefault()
+        const picked =
+          suggestions[Math.min(highlighted, suggestions.length - 1)]
+        if (picked) onChangeRow(row.id, "note", picked.text)
+        return
+      }
+      if (e.key === "Escape") {
+        e.preventDefault()
+        setDismissedFor(row.id)
+        return
+      }
+    }
     if (e.key !== "Enter") return
     e.preventDefault()
     if (field === "note") {
@@ -126,8 +171,8 @@ export function NotePaper({
    * sheet's cells. Touch devices fire blur with a null relatedTarget when
    * a tap moves focus between fields (the keyboard reshuffles), so the
    * element holding focus now is checked too: staying inside the row,
-   * landing in any other input, or opening the row menu (its portal takes
-   * focus) must not commit.
+   * landing in any other input, opening the row menu (its portal takes
+   * focus), or landing in the suggestion list must not commit.
    */
   const handleDraftBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     const target = (e.relatedTarget as Node | null) ?? document.activeElement
@@ -136,11 +181,19 @@ export function NotePaper({
       target instanceof HTMLElement &&
       (line?.contains(target) ||
         target.tagName === "INPUT" ||
-        target.closest('[role="menu"]') !== null)
+        target.closest('[role="menu"]') !== null ||
+        target.closest("[data-suggestions]") !== null)
     ) {
       return
     }
     onCommitDraft()
+  }
+
+  /** Typing in an Item cell: fresh query, fresh highlight, list re-opened. */
+  const handleNoteChange = (row: KhataRow, value: string) => {
+    onChangeRow(row.id, "note", value)
+    setHighlighted(0)
+    if (dismissedFor === row.id) setDismissedFor(null)
   }
 
   /** Tapping the next row saves the draft line and moves into the fresh one. */
@@ -182,24 +235,50 @@ export function NotePaper({
             >
               <div
                 data-line={row.id}
-                className={cn("grid", ROW_HEIGHT, COLUMNS)}
+                className={cn("relative grid", ROW_HEIGHT, COLUMNS)}
               >
                 <input
                   ref={(el) => {
                     noteRefs.current.set(row.id, el)
                   }}
                   value={row.note}
-                  onChange={(e) => onChangeRow(row.id, "note", e.target.value)}
+                  onChange={(e) => handleNoteChange(row, e.target.value)}
                   onKeyDown={(e) => handleLineKeyDown(row, index, "note", e)}
-                  onBlur={isDraft ? handleDraftBlur : undefined}
+                  onFocus={() => {
+                    setActiveNoteId(row.id)
+                    setHighlighted(0)
+                    setDismissedFor(null)
+                  }}
+                  onBlur={() => {
+                    if (activeNoteId === row.id) setActiveNoteId(null)
+                  }}
+                  onBlurCapture={isDraft ? handleDraftBlur : undefined}
                   placeholder={isDraft ? "Write an item…" : undefined}
                   aria-label={`Item ${index + 1}`}
+                  aria-expanded={
+                    activeNoteId === row.id && suggestionsOpen
+                      ? true
+                      : undefined
+                  }
+                  aria-autocomplete="list"
                   enterKeyHint="next"
                   maxLength={120}
                   autoComplete="off"
                   spellCheck={false}
                   className="h-full min-w-0 touch-manipulation bg-transparent pl-4 text-base text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground/50"
                 />
+
+                {/* Earlier items while this cell writes — tap one to reuse it */}
+                {activeNoteId === row.id && suggestionsOpen ? (
+                  <NoteSuggestions
+                    suggestions={suggestions}
+                    highlightedIndex={highlighted}
+                    onSelect={(text) => {
+                      onChangeRow(row.id, "note", text)
+                      setDismissedFor(row.id)
+                    }}
+                  />
+                ) : null}
 
                 {/* A label, so a tap anywhere in the cell lands in the price */}
                 <label

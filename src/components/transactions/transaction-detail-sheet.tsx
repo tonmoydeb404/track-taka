@@ -24,11 +24,17 @@ import {
 } from "@/components/ui/responsive-dialog"
 import {
   useAccountLookup,
+  useFeeForTransaction,
   useModalParam,
   useQuickEntryParams,
   useTransaction,
 } from "@/hooks"
-import { formatDateTime, getCategory, signedMoney } from "@/lib/domain"
+import {
+  formatDateTime,
+  formatMoney,
+  getCategory,
+  signedMoney,
+} from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
 function DetailRow({
@@ -59,6 +65,9 @@ export function TransactionDetailSheet() {
   const requestDelete = useDeleteTransaction()
 
   const { transaction: tx } = useTransaction(detail.value)
+  // A transfer shows the charge saved for it; a charge shows its transfer.
+  const { fee } = useFeeForTransaction(tx?.type === "transfer" ? tx.id : null)
+  const { transaction: feeOf } = useTransaction(tx?.feeForId ?? null)
 
   const category = tx ? getCategory(tx.categoryId) : undefined
   const account = tx ? accounts.get(tx.accountId) : undefined
@@ -163,6 +172,7 @@ export function TransactionDetailSheet() {
                   <span className="truncate">{account.name}</span>
                   <AccountIcon
                     type={account.type}
+                    name={account.name}
                     color={account.color}
                     size={13}
                   />
@@ -178,6 +188,7 @@ export function TransactionDetailSheet() {
                     <span className="truncate">{toAccount.name}</span>
                     <AccountIcon
                       type={toAccount.type}
+                      name={toAccount.name}
                       color={toAccount.color}
                       size={13}
                     />
@@ -185,6 +196,30 @@ export function TransactionDetailSheet() {
                 ) : (
                   <span className="text-muted-foreground">—</span>
                 )}
+              </DetailRow>
+            ) : null}
+            {tx.type === "transfer" && fee ? (
+              <DetailRow label="Charge">
+                <button
+                  type="button"
+                  onClick={() => detail.open(fee.id)}
+                  className="rounded-md text-expense underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  aria-label={`View the ${formatMoney(fee.amount)} charge linked to this transfer`}
+                >
+                  {formatMoney(fee.amount)} · view
+                </button>
+              </DetailRow>
+            ) : null}
+            {feeOf ? (
+              <DetailRow label="Charge for">
+                <button
+                  type="button"
+                  onClick={() => detail.open(feeOf.id)}
+                  className="rounded-md underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  aria-label={`View the transfer this ${formatMoney(tx.amount)} charge belongs to`}
+                >
+                  Transfer · view
+                </button>
               </DetailRow>
             ) : null}
             <DetailRow label="Storage">

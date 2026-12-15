@@ -7,8 +7,12 @@ import {
   categoryTotals,
   dailyExpenseRange,
   dailyExpenseSeries,
+  effectiveBudgets,
+  lentOutBalance,
   periodTotals,
   totalBalance,
+  totalBudgetStatus,
+  TOTAL_BUDGET_CATEGORY_ID,
 } from "./calc"
 
 const tx = (
@@ -38,8 +42,8 @@ describe("balanceEffects", () => {
 
 describe("accountBalances", () => {
   const accounts = [
-    { id: "cash", openingBalance: 5000 },
-    { id: "bank", openingBalance: 0 },
+    { id: "cash", type: "cash" as const, openingBalance: 5000 },
+    { id: "bank", type: "bank" as const, openingBalance: 0 },
   ]
 
   it("applies opening balance, flows and transfers", () => {
@@ -52,6 +56,21 @@ describe("accountBalances", () => {
     expect(balances.get("bank")).toBe(4000)
     // A transfer never changes the total.
     expect(totalBalance(balances)).toBe(5000 + 20000 - 3000)
+  })
+
+  it("lends to a person account without touching the user's total", () => {
+    const balances = accountBalances(
+      [
+        { id: "cash", type: "cash" as const, openingBalance: 5000 },
+        { id: "rakib", type: "person" as const, openingBalance: 0 },
+      ],
+      [tx({ type: "transfer", amount: 4000, toAccountId: "rakib" })]
+    )
+    expect(balances.get("cash")).toBe(1000)
+    // What Rakib holds = what he owes.
+    expect(lentOutBalance([{ id: "rakib", type: "person" }], balances)).toBe(
+      4000
+    )
   })
 
   it("ignores transactions for unknown accounts", () => {
@@ -129,18 +148,45 @@ describe("dailyExpenseRange", () => {
 })
 
 describe("budgetStatuses", () => {
-  const budget = (categoryId: string, limit: number) => ({
-    id: `${categoryId}|2026-10`,
+  const plan = (categoryId: string, effectiveFrom: string, limit: number) => ({
+    id: `${categoryId}|${effectiveFrom}`,
     categoryId,
-    month: "2026-10",
+    effectiveFrom,
     limit,
     updatedAt: "",
   })
   const at = (d: number) => new Date(2026, 9, d, 12).toISOString()
 
+  it("resolves each month against the latest plan that started by then", () => {
+    const plans = [
+      plan("food", "2026-06", 10000),
+      plan("food", "2026-10", 20000),
+      plan("bills", "2026-06", 10000),
+    ]
+    // October is governed by the October food plan; September by June's.
+    expect(
+      effectiveBudgets(plans, "2026-10").map((b) => [b.categoryId, b.limit])
+    ).toEqual([
+      ["food", 20000],
+      ["bills", 10000],
+    ])
+    expect(
+      effectiveBudgets(plans, "2026-09").map((b) => [b.categoryId, b.limit])
+    ).toEqual([
+      ["food", 10000],
+      ["bills", 10000],
+    ])
+    // Plans that start later never reach back.
+    expect(effectiveBudgets(plans, "2026-05")).toEqual([])
+  })
+
   it("flags warning at 80% and over at 100%", () => {
     const result = budgetStatuses(
-      [budget("food", 10000), budget("bills", 10000), budget("health", 10000)],
+      [
+        plan("food", "2026-10", 10000),
+        plan("bills", "2026-10", 10000),
+        plan("health", "2026-10", 10000),
+      ],
       [
         tx({ categoryId: "food", amount: 8000, date: at(2) }),
         tx({ categoryId: "bills", amount: 10000, date: at(3) }),
@@ -160,5 +206,32 @@ describe("budgetStatuses", () => {
       ["health", "normal"],
     ])
     expect(result[1].remaining).toBe(2000)
+  })
+
+  it("measures the overall plan against all spending, unbudgeted included", () => {
+    const plans = [
+      plan(TOTAL_BUDGET_CATEGORY_ID, "2026-10", 15000),
+      plan("food", "2026-10", 10000),
+    ]
+    const status = totalBudgetStatus(
+      plans,
+      [
+        tx({ categoryId: "food", amount: 8000, date: at(2) }),
+        // no budget for transport, but it still spends the total
+        tx({ categoryId: "transport", amount: 4000, date: at(3) }),
+      ],
+      "2026-10"
+    )
+    expect(status).toMatchObject({
+      spent: 12000,
+      remaining: 3000,
+      // 12000 of 15000 = 80% → warning threshold
+      state: "warning",
+    })
+    // Category statuses ignore the overall plan row.
+    expect(
+      budgetStatuses(plans, [], "2026-10").map((s) => s.budget.categoryId)
+    ).toEqual(["food"])
+    expect(totalBudgetStatus([], [], "2026-10")).toBeNull()
   })
 })

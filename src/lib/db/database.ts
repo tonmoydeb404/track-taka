@@ -11,6 +11,7 @@ import { RxDBMigrationSchemaPlugin } from "rxdb/plugins/migration-schema"
 import { lastWriteWins } from "./conflict"
 import {
   accountSchema,
+  billSchema,
   budgetSchema,
   noteSchema,
   settingsSchema,
@@ -20,6 +21,7 @@ import {
   DEFAULT_SETTINGS,
   SETTINGS_ID,
   type AccountDoc,
+  type BillDoc,
   type BudgetDoc,
   type NoteDoc,
   type SettingsDoc,
@@ -30,6 +32,7 @@ export type AppCollections = {
   accounts: RxCollection<AccountDoc>
   transactions: RxCollection<TransactionDoc>
   budgets: RxCollection<BudgetDoc>
+  bills: RxCollection<BillDoc>
   notes: RxCollection<NoteDoc>
   settings: RxCollection<SettingsDoc>
 }
@@ -73,16 +76,50 @@ async function create(): Promise<AppDatabase> {
     accounts: {
       schema: accountSchema,
       conflictHandler: lastWriteWins<AccountDoc>(),
+      migrationStrategies: {
+        // v0 → v1: "person" is a new enum value, so existing docs carry over
+        // unchanged; the bump only lets the new schema open the old storage.
+        1: (doc: AccountDoc): AccountDoc => doc,
+        // v1 → v2: briefly added a stored provider logo id.
+        2: (doc: Record<string, unknown>): Record<string, unknown> => ({
+          ...doc,
+          icon: null,
+        }),
+        // v2 → v3: logos moved to name-matching at render time.
+        3: (doc: Record<string, unknown>): Record<string, unknown> => {
+          const rest = { ...doc }
+          delete rest.icon
+          return rest
+        },
+      },
     },
     transactions: {
       schema: transactionSchema,
       conflictHandler: lastWriteWins<TransactionDoc>(),
+      migrationStrategies: {
+        // v0 → v1: older transactions were never a transfer charge.
+        1: (doc: Omit<TransactionDoc, "feeForId">): TransactionDoc => ({
+          ...doc,
+          feeForId: null,
+        }),
+      },
     },
     budgets: {
       schema: budgetSchema,
       conflictHandler: lastWriteWins<BudgetDoc>(),
+      migrationStrategies: {
+        // v0 → v1: each per-month budget becomes a plan effective from its own
+        // month, so limits carry forward exactly like the old "copy last
+        // month" flow. The derived id (categoryId|value) keeps the same value,
+        // because only the field name changed.
+        1: (doc: { month: string } & Omit<BudgetDoc, "effectiveFrom">) => {
+          const { month, ...rest } = doc
+          return { ...rest, effectiveFrom: month }
+        },
+      },
     },
     notes: { schema: noteSchema, conflictHandler: lastWriteWins<NoteDoc>() },
+    bills: { schema: billSchema, conflictHandler: lastWriteWins<BillDoc>() },
     settings: {
       schema: settingsSchema,
       conflictHandler: lastWriteWins<SettingsDoc>(),
@@ -97,8 +134,30 @@ async function create(): Promise<AppDatabase> {
   })
 
   // Migrate stored data from earlier schema versions (a no-op on fresh
-  // installs) before anything reads or writes the collections.
-  await db.settings.getMigrationState().startMigration()
+  // installs) before anything reads or writes the collections. Every
+  // collection with a migrationStrategies entry must be started here.
+  // Multiple tabs (and React StrictMode's double-effect) can race on the
+  // same migration; RxDB throws DM1 ("Migration has already run") to the
+  // loser of that race, which is exactly the outcome we want — so it is
+  // swallowed and the database opens normally.
+  type Migratable = {
+    getMigrationState(): { startMigration(): Promise<void> }
+  }
+  async function migrateCollection(collection: Migratable) {
+    try {
+      await collection.getMigrationState().startMigration()
+    } catch (error) {
+      const code = (error as { code?: string } | undefined)?.code
+      if (code !== "DM1") throw error
+    }
+  }
+
+  await Promise.all([
+    migrateCollection(db.accounts),
+    migrateCollection(db.transactions),
+    migrateCollection(db.budgets),
+    migrateCollection(db.settings),
+  ])
 
   // Ask the browser not to evict our data under storage pressure.
   void navigator.storage?.persist?.()

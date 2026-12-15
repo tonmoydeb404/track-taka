@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { useAccountBalances, useTransactions } from "@/hooks"
 import type { AccountDoc } from "@/lib/db"
-import { formatBalance, formatMoney } from "@/lib/domain"
+import { formatBalance, formatMoney, isPersonAccount } from "@/lib/domain"
 
 interface AccountSheetProps {
   account: AccountDoc | null
@@ -68,6 +68,7 @@ export function AccountSheet({
             {account ? (
               <AccountIcon
                 type={account.type}
+                name={account.name}
                 color={account.color}
                 size={18}
               />
@@ -75,8 +76,18 @@ export function AccountSheet({
             {account?.name ?? "Account"}
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription className="tnum">
-            {account ? formatBalance(balances.get(account.id) ?? 0) : ""} ·{" "}
-            {accountTxs.length} transaction
+            {account
+              ? `${formatBalance(balances.get(account.id) ?? 0)}${
+                  isPersonAccount(account)
+                    ? (balances.get(account.id) ?? 0) > 0
+                      ? " — they owe you"
+                      : (balances.get(account.id) ?? 0) < 0
+                        ? " — you owe them"
+                        : " — settled up"
+                    : ""
+                }`
+              : ""}{" "}
+            · {accountTxs.length} transaction
             {accountTxs.length === 1 ? "" : "s"}
             {account?.archived ? " · Archived" : ""}
             {accountTxs.length > 0

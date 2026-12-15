@@ -41,9 +41,7 @@ export function RecordPanel({
           ✓ records a single row: it opens the quick-entry form filled in, and
           leaves the sheet once you save.
         </p>
-        <p>
-          Unpriced notes stay here — price them whenever you&apos;re ready.
-        </p>
+        <p>Unpriced notes stay here — price them whenever you&apos;re ready.</p>
       </div>
     </aside>
   )

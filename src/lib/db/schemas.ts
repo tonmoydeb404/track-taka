@@ -2,6 +2,7 @@ import type { RxJsonSchema } from "rxdb/plugins/core"
 
 import type {
   AccountDoc,
+  BillDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -19,13 +20,20 @@ const PAISA = {
 
 export const accountSchema: RxJsonSchema<AccountDoc> = {
   title: "account",
-  version: 0,
+  // v1: added the "person" account type (money someone holds for the user).
+  // v2: added `icon` (provider logo id) — removed again in v3: logos are
+  // derived from the account name at render time, nothing is stored.
+  // Schema changes need a version bump; database.ts carries the strategies.
+  version: 3,
   primaryKey: "id",
   type: "object",
   properties: {
     id: ID,
     name: { type: "string", maxLength: 40 },
-    type: { type: "string", enum: ["cash", "mobile", "bank", "card"] },
+    type: {
+      type: "string",
+      enum: ["cash", "mobile", "bank", "card", "person"],
+    },
     color: { type: "string", maxLength: 32 },
     openingBalance: {
       type: "integer",
@@ -51,7 +59,9 @@ export const accountSchema: RxJsonSchema<AccountDoc> = {
 
 export const transactionSchema: RxJsonSchema<TransactionDoc> = {
   title: "transaction",
-  version: 0,
+  // v1: added `feeForId`, linking a transfer's charge expense to its transfer.
+  // Schema changes need a version bump; database.ts carries the 0 → 1 strategy.
+  version: 1,
   primaryKey: "id",
   type: "object",
   properties: {
@@ -61,6 +71,7 @@ export const transactionSchema: RxJsonSchema<TransactionDoc> = {
     categoryId: { type: ["string", "null"], maxLength: 32 },
     accountId: ID,
     toAccountId: { type: ["string", "null"], maxLength: 64 },
+    feeForId: { type: ["string", "null"], maxLength: 64 },
     description: { type: "string", maxLength: 120 },
     date: ISO,
     createdAt: ISO,
@@ -73,6 +84,7 @@ export const transactionSchema: RxJsonSchema<TransactionDoc> = {
     "categoryId",
     "accountId",
     "toAccountId",
+    "feeForId",
     "description",
     "date",
     "createdAt",
@@ -83,24 +95,27 @@ export const transactionSchema: RxJsonSchema<TransactionDoc> = {
 
 export const budgetSchema: RxJsonSchema<BudgetDoc> = {
   title: "budget",
-  version: 0,
-  // One budget per category and month: RxDB builds the id from these fields,
-  // so two devices creating the same budget converge on a single document.
+  // v1: budgets became plans — `month` (one row per month) was replaced by
+  // `effectiveFrom` (a limit that carries forward until a newer plan exists).
+  // One plan per category and effective month: RxDB builds the id from these
+  // fields, so two devices creating the same plan converge on one document.
+  // Schema changes need a version bump; database.ts carries the 0 → 1 strategy.
+  version: 1,
   primaryKey: {
     key: "id",
-    fields: ["categoryId", "month"],
+    fields: ["categoryId", "effectiveFrom"],
     separator: "|",
   },
   type: "object",
   properties: {
     id: { type: "string", maxLength: 64 },
     categoryId: { type: "string", maxLength: 32 },
-    month: { type: "string", maxLength: 7 },
+    effectiveFrom: { type: "string", maxLength: 7 },
     limit: PAISA,
     updatedAt: ISO,
   },
-  required: ["id", "categoryId", "month", "limit", "updatedAt"],
-  indexes: ["month"],
+  required: ["id", "categoryId", "effectiveFrom", "limit", "updatedAt"],
+  indexes: ["effectiveFrom"],
 }
 
 export const noteSchema: RxJsonSchema<NoteDoc> = {
@@ -118,6 +133,50 @@ export const noteSchema: RxJsonSchema<NoteDoc> = {
   },
   required: ["id", "note", "amount", "createdAt", "updatedAt"],
   indexes: ["createdAt"],
+}
+
+export const billSchema: RxJsonSchema<BillDoc> = {
+  title: "bill",
+  version: 0,
+  primaryKey: "id",
+  type: "object",
+  properties: {
+    id: ID,
+    name: { type: "string", maxLength: 60 },
+    amount: PAISA,
+    categoryId: { type: "string", maxLength: 32 },
+    accountId: ID,
+    dueDays: {
+      type: "array",
+      items: { type: "integer", minimum: 1, maximum: 31 },
+      maxItems: 10,
+    },
+    remindDaysBefore: { type: "integer", minimum: 0, maximum: 14 },
+    active: { type: "boolean" },
+    paidPeriods: {
+      type: "array",
+      items: { type: "string", maxLength: 12 },
+      maxItems: 120,
+    },
+    snoozedUntil: { type: ["string", "null"], maxLength: 10 },
+    createdAt: ISO,
+    updatedAt: ISO,
+  },
+  required: [
+    "id",
+    "name",
+    "amount",
+    "categoryId",
+    "accountId",
+    "dueDays",
+    "remindDaysBefore",
+    "active",
+    "paidPeriods",
+    "snoozedUntil",
+    "createdAt",
+    "updatedAt",
+  ],
+  indexes: ["updatedAt"],
 }
 
 export const settingsSchema: RxJsonSchema<SettingsDoc> = {

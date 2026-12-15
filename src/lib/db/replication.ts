@@ -9,6 +9,7 @@ import {
 import { getDatabase } from "./database"
 import type {
   AccountDoc,
+  BillDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -30,10 +31,29 @@ function withoutSyncColumns(doc: AnyDoc): AnyDoc {
   return clone
 }
 
-/** Budgets additionally carry the trigger-derived composite id. */
+/**
+ * Accounts never store a provider logo — logos are name-matched at render
+ * time — so the column (if the server still has it) is stripped before the
+ * pull writes the row locally.
+ */
+function withoutAccountSyncColumns(doc: AnyDoc): AnyDoc {
+  const clone = withoutSyncColumns(doc)
+  delete clone.icon
+  return clone
+}
+
+/**
+ * Budgets additionally carry the trigger-derived composite id, and rows
+ * written before the plan migration still use the old `month` column name;
+ * both are stripped/translated so pulls validate against the local schema.
+ */
 function withoutBudgetSyncColumns(doc: AnyDoc): AnyDoc {
   const clone = withoutSyncColumns(doc)
   delete clone.id
+  if (typeof clone.month === "string") {
+    if (clone.effectiveFrom === undefined) clone.effectiveFrom = clone.month
+    delete clone.month
+  }
   return clone
 }
 
@@ -100,7 +120,8 @@ export function startSync(client: SupabaseClient): Promise<void> {
         tableName: "accounts",
         pull: {
           batchSize: 100,
-          modifier: (doc) => withoutSyncColumns(doc) as WithDeleted<AccountDoc>,
+          modifier: (doc) =>
+            withoutAccountSyncColumns(doc) as WithDeleted<AccountDoc>,
         },
         push: { batchSize: 20 },
         live: true,
@@ -129,6 +150,19 @@ export function startSync(client: SupabaseClient): Promise<void> {
           batchSize: 100,
           modifier: (doc) =>
             withoutBudgetSyncColumns(doc) as WithDeleted<BudgetDoc>,
+        },
+        push: { batchSize: 20 },
+        live: true,
+        retryTime: 5_000,
+      }),
+      replicateSupabase({
+        replicationIdentifier: "supabase-bills@v1",
+        collection: db.bills,
+        client,
+        tableName: "bills",
+        pull: {
+          batchSize: 100,
+          modifier: (doc) => withoutSyncColumns(doc) as WithDeleted<BillDoc>,
         },
         push: { batchSize: 20 },
         live: true,
@@ -207,6 +241,7 @@ export type LocalDataCounts = {
   accounts: number
   transactions: number
   budgets: number
+  bills: number
   notes: number
   total: number
 }
@@ -219,19 +254,23 @@ export type LocalDataCounts = {
  */
 export async function getLocalDataCounts(): Promise<LocalDataCounts> {
   const db = await getDatabase()
-  const [accounts, transactions, budgets, notes] = await Promise.all([
+  const [accounts, transactions, budgets, bills, notes] = await Promise.all([
     db.accounts.find().exec(),
     db.transactions.find().exec(),
     db.budgets.find().exec(),
+    db.bills.find().exec(),
     db.notes.find().exec(),
   ])
-  return {
+  const counts = {
     accounts: accounts.length,
     transactions: transactions.length,
     budgets: budgets.length,
+    bills: bills.length,
     notes: notes.length,
-    total:
-      accounts.length + transactions.length + budgets.length + notes.length,
+  }
+  return {
+    ...counts,
+    total: Object.values(counts).reduce((sum, n) => sum + n, 0),
   }
 }
 

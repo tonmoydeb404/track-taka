@@ -4,3 +4,7 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   msw: false
+
+# Security overrides: rxdb's websocket replication ships a vulnerable ws.
+overrides:
+  "ws@>=8.0.0 <8.23.0": ">=8.23.0 <9"

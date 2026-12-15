@@ -69,6 +69,13 @@ export const CATEGORIES: readonly Category[] = [
     color: "#78716c",
   },
   {
+    id: "fees",
+    name: "Fees",
+    kind: "expense",
+    icon: "percent",
+    color: "#0369a1",
+  },
+  {
     id: "salary",
     name: "Salary",
     kind: "income",

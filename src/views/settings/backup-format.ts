@@ -1,5 +1,6 @@
 import type {
   AccountDoc,
+  BillDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -16,6 +17,7 @@ export type BackupFile = {
   accounts: AccountDoc[]
   transactions: TransactionDoc[]
   budgets: BudgetDoc[]
+  bills?: BillDoc[]
   /** Khata paper rows. Optional: backups made before the khata lack them. */
   notes?: NoteDoc[]
   settings: SettingsDoc[]
@@ -24,7 +26,7 @@ export type BackupFile = {
 export type ParsedBackup = Pick<
   BackupFile,
   "accounts" | "transactions" | "budgets"
-> & { notes: NoteDoc[] }
+> & { bills: BillDoc[]; notes: NoteDoc[] }
 
 type Row = Record<string, unknown>
 
@@ -64,7 +66,9 @@ export function parseBackup(raw: unknown): ParsedBackup {
     check(
       isStr(a.id) &&
         isStr(a.name) &&
-        ["cash", "mobile", "bank", "card"].includes(a.type as string) &&
+        ["cash", "mobile", "bank", "card", "person"].includes(
+          a.type as string
+        ) &&
         isStr(a.color) &&
         isInt(a.openingBalance) &&
         typeof a.archived === "boolean" &&
@@ -85,6 +89,9 @@ export function parseBackup(raw: unknown): ParsedBackup {
         (t.categoryId === null || isStr(t.categoryId)) &&
         isStr(t.accountId) &&
         (t.toAccountId === null || isStr(t.toAccountId)) &&
+        (t.feeForId === null ||
+          t.feeForId === undefined ||
+          isStr(t.feeForId)) &&
         typeof t.description === "string" &&
         isStr(t.date) &&
         isStr(t.createdAt) &&
@@ -94,12 +101,15 @@ export function parseBackup(raw: unknown): ParsedBackup {
     )
   )
 
+  // Backups from before the plan change store budgets with a `month`; both
+  // shapes are accepted and normalised to the plan shape (`effectiveFrom`).
   const budgets = list(raw, "budgets")
   budgets.forEach((b, i) =>
     check(
       isStr(b.categoryId) &&
-        typeof b.month === "string" &&
-        /^\d{4}-\d{2}$/.test(b.month) &&
+        ((typeof b.effectiveFrom === "string" &&
+          /^\d{4}-\d{2}$/.test(b.effectiveFrom)) ||
+          (typeof b.month === "string" && /^\d{4}-\d{2}$/.test(b.month))) &&
         isInt(b.limit) &&
         (b.limit as number) >= 0 &&
         isStr(b.updatedAt),
@@ -121,13 +131,61 @@ export function parseBackup(raw: unknown): ParsedBackup {
     )
   )
 
+  // Bills arrived after the khata: older backups simply lack them.
+  const bills = raw.bills === undefined ? [] : list(raw, "bills")
+  bills.forEach((b, i) =>
+    check(
+      isStr(b.id) &&
+        isStr(b.name) &&
+        isInt(b.amount) &&
+        (b.amount as number) > 0 &&
+        isStr(b.categoryId) &&
+        isStr(b.accountId) &&
+        Array.isArray(b.dueDays) &&
+        (b.dueDays as unknown[]).every(
+          (d) => isInt(d) && (d as number) >= 1 && (d as number) <= 31
+        ) &&
+        (b.dueDays as unknown[]).length > 0 &&
+        isInt(b.remindDaysBefore) &&
+        typeof b.active === "boolean" &&
+        Array.isArray(b.paidPeriods) &&
+        (b.paidPeriods as unknown[]).every(isStr) &&
+        (b.snoozedUntil === null ||
+          b.snoozedUntil === undefined ||
+          isStr(b.snoozedUntil)) &&
+        isStr(b.createdAt) &&
+        isStr(b.updatedAt),
+      "bills",
+      i
+    )
+  )
+
   return {
-    accounts: accounts as unknown as AccountDoc[],
-    transactions: transactions as unknown as TransactionDoc[],
-    budgets: budgets.map((b) => ({
+    accounts: accounts.map((a) => {
+      // Logos were never stored; drop the field if an old build wrote one.
+      const rest = { ...a }
+      delete rest.icon
+      return rest
+    }) as unknown as AccountDoc[],
+    transactions: transactions.map((t) => ({
+      ...t,
+      feeForId: typeof t.feeForId === "string" ? t.feeForId : null,
+    })) as unknown as TransactionDoc[],
+    budgets: budgets.map((b) => {
+      // Old backups carry `month`; strip it so only schema fields remain.
+      const { month, ...rest } = b
+      const effectiveFrom =
+        typeof b.effectiveFrom === "string" ? b.effectiveFrom : month
+      return {
+        ...rest,
+        effectiveFrom,
+        id: `${b.categoryId}|${effectiveFrom}`,
+      }
+    }) as unknown as BudgetDoc[],
+    bills: bills.map((b) => ({
       ...b,
-      id: `${b.categoryId}|${b.month}`,
-    })) as unknown as BudgetDoc[],
+      snoozedUntil: typeof b.snoozedUntil === "string" ? b.snoozedUntil : null,
+    })) as unknown as BillDoc[],
     notes: notes as unknown as NoteDoc[],
   }
 }

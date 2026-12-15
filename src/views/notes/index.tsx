@@ -4,7 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import { Skeleton } from "@/components/ui/skeleton"
-import { useQuickEntryParams } from "@/hooks"
+import { useNoteSuggestions, useQuickEntryParams } from "@/hooks"
 import { haptic } from "@/lib/haptics"
 
 import { NotePaper } from "./note-paper"
@@ -22,6 +22,7 @@ import { DRAFT_ID, useKhata } from "./use-khata"
 export function KhataPage() {
   const khata = useKhata()
   const quickEntry = useQuickEntryParams()
+  const { suggest } = useNoteSuggestions()
 
   const hasAnyContent = khata.rows.some(
     (row) =>
@@ -139,6 +140,7 @@ export function KhataPage() {
               onRecordRow={(id) => void handleRecord(id)}
               onClear={() => void handleClear()}
               onCommitDraft={handleCommitDraft}
+              suggest={suggest}
             />
             <RecordPanel
               eligibleCount={khata.eligibleCount}

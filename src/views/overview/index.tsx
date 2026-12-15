@@ -10,14 +10,22 @@ import { Button } from "@/components/ui/button"
 import {
   useAccountBalances,
   useAccounts,
+  useBillStatuses,
   useBudgetProgress,
   useDateRange,
   useTransactions,
 } from "@/hooks"
-import { categoryTotals, dailyExpenseRange, periodTotals } from "@/lib/domain"
+import {
+  categoryTotals,
+  dailyExpenseRange,
+  dayKey,
+  isPersonAccount,
+  periodTotals,
+} from "@/lib/domain"
 import { ROUTES } from "@/lib/routes"
 
 import { BalanceHero } from "./components/balance-hero"
+import { BillsSnapshot } from "./components/bills-snapshot"
 import { BudgetSnapshot } from "./components/budget-snapshot"
 import { CategoryBreakdown } from "./components/category-breakdown"
 import { MonthSummary } from "./components/month-summary"
@@ -32,15 +40,22 @@ import { greetingFor } from "./utils"
  */
 export function OverviewPage() {
   const accountsQuery = useAccounts()
-  const { balances, total: balance } = useAccountBalances()
+  const { balances, total: balance, lentOut } = useAccountBalances()
   const txQuery = useTransactions("all")
   const range = useDateRange()
   const { month } = range
-  const { statuses } = useBudgetProgress(month)
+  const { statuses, total: totalBudget } = useBudgetProgress(month)
   const [now] = useState(() => new Date())
+  const { statuses: billStatuses } = useBillStatuses(dayKey(now))
 
   const accounts = accountsQuery.data
   const transactions = txQuery.data
+
+  // Person accounts are receivables: they sit outside the total balance.
+  const ownAccounts = useMemo(
+    () => accounts.filter((a) => !isPersonAccount(a)),
+    [accounts]
+  )
 
   // Derived, never stored
   const monthTxs = useMemo(
@@ -55,8 +70,10 @@ export function OverviewPage() {
     [transactions, range.prev.from, range.prev.to]
   )
   const budgetLimit = useMemo(
-    () => statuses.reduce((s, b) => s + b.budget.limit, 0),
-    [statuses]
+    () =>
+      totalBudget?.budget.limit ??
+      statuses.reduce((s, b) => s + b.budget.limit, 0),
+    [totalBudget, statuses]
   )
   const series = useMemo(
     () => dailyExpenseRange(monthTxs, range.from, range.to),
@@ -67,6 +84,10 @@ export function OverviewPage() {
     [monthTxs]
   )
   const budgetRows = useMemo(() => statuses.slice(0, 3), [statuses])
+  const billRows = useMemo(
+    () => billStatuses.filter((e) => !e.status.settled).slice(0, 3),
+    [billStatuses]
+  )
 
   const isLoading = accountsQuery.isLoading || txQuery.isLoading
   const noAccounts = !isLoading && accounts.length === 0
@@ -98,8 +119,9 @@ export function OverviewPage() {
           <BalanceHero
             className="ov-hero"
             balance={balance}
-            accounts={accounts}
+            accounts={ownAccounts}
             balances={balances}
+            lentOut={lentOut}
           />
 
           <QuickActions className="ov-actions" />
@@ -121,6 +143,8 @@ export function OverviewPage() {
             month={month}
             rows={budgetRows}
           />
+
+          <BillsSnapshot className="ov-bills" rows={billRows} />
 
           <CategoryBreakdown
             className="ov-cats"
