@@ -6,6 +6,7 @@ import { CalendarIcon, ClockIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { AccountDialog } from "@/components/accounts"
+import { NoteSuggestions } from "@/components/common/note-suggestions"
 import { AccountPicker } from "@/components/quick-entry/account-picker"
 import { OperatorKeys } from "@/components/common/operator-keys"
 import { AmountInput } from "@/components/quick-entry/amount-input"
@@ -34,6 +35,7 @@ import {
   useFeeForTransaction,
   useIsMobile,
   useNoteActions,
+  useNoteSuggestions,
   useQuickEntryParams,
   useTransaction,
   useTransactionActions,
@@ -336,6 +338,14 @@ function QuickEntryFields({
   const [description, setDescription] = React.useState(initial.description)
   const [date, setDate] = React.useState<Date>(initial.date)
   const [submitted, setSubmitted] = React.useState(false)
+
+  // Note suggestions from the khata + earlier descriptions.
+  const { suggest } = useNoteSuggestions()
+  const [noteFocused, setNoteFocused] = React.useState(false)
+  const [noteHighlighted, setNoteHighlighted] = React.useState(0)
+  const [noteDismissed, setNoteDismissed] = React.useState(false)
+  const noteSuggestions =
+    noteFocused && !noteDismissed ? suggest(description) : []
 
   const submitLockRef = React.useRef(false) // double-submit lock
   const amountInputRef = React.useRef<HTMLInputElement>(null)
@@ -721,13 +731,71 @@ function QuickEntryFields({
             >
               Note <span className="font-normal">(optional)</span>
             </Label>
-            <Input
-              id="qe-note"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Lunch at office"
-              maxLength={120}
-            />
+            <div className="relative">
+              <Input
+                id="qe-note"
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value)
+                  setNoteHighlighted(0)
+                  if (noteDismissed) setNoteDismissed(false)
+                }}
+                onFocus={() => {
+                  setNoteFocused(true)
+                  setNoteHighlighted(0)
+                  setNoteDismissed(false)
+                }}
+                onBlur={() => setNoteFocused(false)}
+                onKeyDown={(e) => {
+                  if (noteFocused && noteSuggestions.length > 0) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault()
+                      setNoteHighlighted((h) =>
+                        Math.min(h + 1, noteSuggestions.length - 1)
+                      )
+                      return
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault()
+                      setNoteHighlighted((h) => Math.max(h - 1, 0))
+                      return
+                    }
+                    if (e.key === "Enter") {
+                      // Accept instead of submitting the form; the next
+                      // Enter (list now empty) saves as before.
+                      e.preventDefault()
+                      const picked =
+                        noteSuggestions[
+                          Math.min(noteHighlighted, noteSuggestions.length - 1)
+                        ]
+                      if (picked) setDescription(picked.text)
+                      return
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault()
+                      setNoteDismissed(true)
+                      return
+                    }
+                  }
+                }}
+                placeholder="e.g. Lunch at office"
+                maxLength={120}
+                aria-autocomplete="list"
+                aria-expanded={
+                  noteFocused && noteSuggestions.length > 0 ? true : undefined
+                }
+              />
+              {noteFocused && noteSuggestions.length > 0 ? (
+                <NoteSuggestions
+                  suggestions={noteSuggestions}
+                  highlightedIndex={noteHighlighted}
+                  onSelect={(text) => {
+                    setDescription(text)
+                    setNoteDismissed(true)
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
 
           {/* 6. Date & time */}
