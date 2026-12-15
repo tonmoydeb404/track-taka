@@ -29,7 +29,6 @@ const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY")!
 const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY")!
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? "mailto:track-taka@app"
 
-const QUEUE = "bill_push"
 /** Hidden from other drains for 5 minutes while a batch is in flight. */
 const VISIBILITY_SECONDS = 300
 const BATCH = 100

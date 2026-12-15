@@ -1,10 +1,9 @@
 "use client"
 
 import { useCallback } from "react"
-import { HandCoins, Hourglass } from "lucide-react"
+import { HandCoins, SkipForward } from "lucide-react"
 import { toast } from "sonner"
 
-import { fireConfetti } from "@/components/common/confetti"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveDialog,
@@ -15,25 +14,22 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
-import {
-  useBillActions,
-  useModalParam,
-  useQuickEntryParams,
-  useTransactionActions,
-} from "@/hooks"
+import { useBillActions, useModalParam, useQuickEntryParams } from "@/hooks"
 import { useRxQuery, type BillDoc } from "@/lib/db"
 import { billStatus, dayKey, formatMoney } from "@/lib/domain"
 
 /**
- * The drawer a bill reminder opens: what is due and the three ways to deal
- * with it. Mounted once by the app shell, so a notification tap lands here
- * from any screen via ?due=<billId>.
+ * The drawer a bill reminder opens: what is due and how to deal with it.
+ * Mounted once by the app shell, so a notification tap lands here from any
+ * screen via ?due=<billId>. "Mark as paid" opens the prefilled quick-create
+ * (create it, or skip); "Skip for this month" settles the cycle without
+ * recording anything. The notification's own "Remind me tomorrow" button
+ * never opens this drawer at all — it just snoozes.
  */
 export function BillDueSheet() {
   const due = useModalParam("due")
   const quickEntry = useQuickEntryParams()
   const billActions = useBillActions()
-  const { create } = useTransactionActions()
 
   const { data, isLoading } = useRxQuery<BillDoc>(
     useCallback(
@@ -44,42 +40,22 @@ export function BillDueSheet() {
   const bill = due.value ? (data[0] ?? null) : null
   const status = bill ? billStatus(bill, dayKey(new Date())) : null
 
-  const recordAndSettle = async () => {
-    if (!bill || !status?.next) return
-    try {
-      await create({
-        type: "expense",
-        amount: bill.amount,
-        categoryId: bill.categoryId,
-        accountId: bill.accountId,
-        toAccountId: null,
-        description: bill.name,
-        date: new Date().toISOString(),
-      })
-      await billActions.settle(bill.id, status.next.month, status.next.dueDay)
-      fireConfetti()
-      toast(`${bill.name} paid — ${formatMoney(bill.amount)}`)
-      due.close()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not mark it paid")
-    }
-  }
-
-  const snooze = async () => {
-    if (!bill) return
-    try {
-      await billActions.snooze(bill.id)
-      toast("Snoozed — reminders resume tomorrow")
-      due.close()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not snooze")
-    }
-  }
-
-  const payNow = () => {
+  const markAsPaid = () => {
     if (!bill) return
     due.close()
-    quickEntry.openAdd("expense", { set: { bill: bill.id } })
+    quickEntry.openAdd("expense", { set: { pay: bill.id } })
+  }
+
+  /** Skip: settles the cycle without recording an expense. */
+  const skipForThisMonth = async () => {
+    if (!bill || !status?.next) return
+    try {
+      await billActions.settle(bill.id, status.next.month, status.next.dueDay)
+      toast("Skipped — no expense recorded for this cycle")
+      due.close()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not skip")
+    }
   }
 
   const stateLine = status
@@ -130,27 +106,20 @@ export function BillDueSheet() {
         <ResponsiveDialogFooter className="flex-col gap-2 sm:flex-col">
           <Button
             className="h-12 w-full rounded-xl text-base font-semibold"
-            onClick={() => void recordAndSettle()}
-            disabled={!bill || !status?.next}
-          >
-            <HandCoins aria-hidden="true" />
-            Already paid
-          </Button>
-          <Button
-            variant="outline"
-            className="h-12 w-full rounded-xl text-base font-semibold"
-            onClick={payNow}
+            onClick={markAsPaid}
             disabled={!bill}
           >
-            Pay now — record it myself
+            <HandCoins aria-hidden="true" />
+            Mark as paid
           </Button>
           <Button
             variant="ghost"
             className="w-full text-muted-foreground"
-            onClick={() => void snooze()}
+            onClick={() => void skipForThisMonth()}
+            disabled={!bill || !status?.next}
           >
-            <Hourglass aria-hidden="true" />
-            Remind me tomorrow
+            <SkipForward aria-hidden="true" />
+            Skip for this month
           </Button>
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>

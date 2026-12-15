@@ -1,6 +1,13 @@
 "use client"
 
-import { BellRing, MoreVertical, Pause, Play, Trash2 } from "lucide-react"
+import {
+  BellRing,
+  Hourglass,
+  MoreVertical,
+  Pause,
+  Play,
+  Trash2,
+} from "lucide-react"
 
 import { CategoryIcon } from "@/components/common/category-icon"
 import { Button } from "@/components/ui/button"
@@ -117,9 +124,10 @@ export function BillRow({
               Mark paid &amp; record
             </DropdownMenuItem>
           ) : null}
-          {!status.settled && status.inReminderWindow ? (
+          {!status.settled ? (
             <DropdownMenuItem onSelect={onSnooze}>
-              Snooze until tomorrow
+              <Hourglass aria-hidden="true" />
+              Remind me tomorrow
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem onSelect={onPauseToggle}>

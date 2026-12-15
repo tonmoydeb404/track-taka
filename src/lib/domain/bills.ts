@@ -74,13 +74,18 @@ export type BillStatus = {
   daysUntil: number
   settled: boolean
   state: "upcoming" | "due" | "overdue"
-  /** True when the reminder window (remindDaysBefore) is open. */
-  inReminderWindow: boolean
+  /** True when TODAY is one of the bill's scheduled reminder days. */
+  isReminderDay: boolean
 }
 
 /**
  * Where a bill stands relative to `todayKey` ('YYYY-MM-DD'). Looks across
  * `month` and the following one so an end-of-month bill always has a "next".
+ *
+ * Reminders are sparse by design: the lead day (3 days before), the due day,
+ * and the lead day AFTER the due date ("is 3 days overdue") — never a daily
+ * nag. `snoozedUntil` suppresses a scheduled ping; "remind me tomorrow" is
+ * the exception and still fires on the snoozed day.
  */
 export function billStatus(
   bill: BillDoc,
@@ -91,18 +96,21 @@ export function billStatus(
   const thisMonth = monthKey(today)
   const months = [thisMonth, nextMonthKey(thisMonth)]
   const occurrences = billOccurrences(bill, months)
-  const snoozed = bill.snoozedUntil !== null && bill.snoozedUntil >= todayKey
+  const snoozedThrough = bill.snoozedUntil !== null && bill.snoozedUntil > todayKey
+  const snoozePromisedToday = bill.snoozedUntil === todayKey
 
-  // An unpaid occurrence before today is overdue: it keeps its state and
-  // keeps nagging until it is settled, ahead of anything upcoming.
+  // An unpaid occurrence before today is overdue: it keeps its state.
   const overdue = occurrences.find((o) => o.dayKey < todayKey && !o.settled)
   if (overdue) {
+    const daysUntil = diffDays(todayKey, overdue.dayKey)
+    const lead = remindDaysBeforeOverride ?? bill.remindDaysBefore
     return {
       next: overdue,
-      daysUntil: diffDays(todayKey, overdue.dayKey),
+      daysUntil,
       settled: false,
       state: "overdue",
-      inReminderWindow: !snoozed,
+      isReminderDay:
+        !snoozedThrough && (snoozePromisedToday || daysUntil === -lead),
     }
   }
 
@@ -114,19 +122,21 @@ export function billStatus(
       daysUntil: Infinity,
       settled: true,
       state: "upcoming",
-      inReminderWindow: false,
+      isReminderDay: false,
     }
   }
 
   const daysUntil = diffDays(todayKey, next.dayKey)
-  const remindBefore = remindDaysBeforeOverride ?? bill.remindDaysBefore
+  const lead = remindDaysBeforeOverride ?? bill.remindDaysBefore
 
   return {
     next,
     daysUntil,
     settled: false,
     state: daysUntil === 0 ? "due" : "upcoming",
-    inReminderWindow: daysUntil <= remindBefore && !snoozed,
+    isReminderDay:
+      !snoozedThrough &&
+      (snoozePromisedToday || daysUntil === 0 || daysUntil === lead),
   }
 }
 
@@ -148,5 +158,5 @@ function nextMonthKey(month: MonthKey): MonthKey {
 export function shouldRemindToday(bill: BillDoc, todayKey: string): boolean {
   if (!bill.active) return false
   const status = billStatus(bill, todayKey)
-  return status.inReminderWindow && !status.settled
+  return !status.settled && status.isReminderDay
 }

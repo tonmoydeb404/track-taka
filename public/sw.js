@@ -448,18 +448,19 @@ function stripSearch(request) {
 //
 //   {
 //     title, body, tag,
-//     url: "/dashboard/bills?due=<billId>",      // tap target
-//     actions: [{ action: "paid", title: "Already paid" }, …],
-//     act: {                                       // headless button actions
-//       url: "<functions>/bill-action",            // Edge Function origin
-//       endpoint, secret,                          // this device's credentials
-//       billId, periodKey
+//     url: "/dashboard/bills?due=<billId>",       // plain tap: due drawer
+//     payUrl: "/dashboard/bills?add=expense&pay=<billId>", // "Mark as paid"
+//     actions: [{ action: "paid", title: "Mark as paid" },
+//               { action: "later", title: "Remind me tomorrow" }],
+//     act: {                                      // headless snooze
+//       url: "<functions>/bill-action",
+//       endpoint, secret, billId, periodKey
 //     }
 //   }
 //
-// Buttons that need no UI ("Already paid", "Later") POST back to the Edge
-// Function straight from the worker; "Pay now" and plain taps open the app
-// on the due drawer.
+// "Remind me tomorrow" snoozes headlessly — the POST marks the snooze and
+// the notification just clears. "Mark as paid" and a plain tap open the
+// app: the prefilled quick-create, or the due drawer with the same choices.
 
 self.addEventListener("push", (event) => {
   let data = {}
@@ -487,50 +488,28 @@ self.addEventListener("notificationclick", (event) => {
   const act = data.act || {}
   const action = event.action
 
-  const actOnServer = (serverAction) =>
-    fetch(act.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        endpoint: act.endpoint,
-        secret: act.secret,
-        billId: act.billId,
-        periodKey: act.periodKey,
-        action: serverAction,
-      }),
-    })
-
-  if (action === "paid" && act.url) {
-    event.waitUntil(
-      actOnServer("settle")
-        .then((res) => {
-          if (!res.ok) throw new Error(`status ${res.status}`)
-          return self.registration.showNotification("Marked as paid", {
-            body: "The expense was recorded for you.",
-            icon: "/icons/icon-192.png",
-          })
-        })
-        .catch(() =>
-          // The headless path failed (offline, expired secret) — open the
-          // drawer instead, where the buttons work from local data.
-          self.clients.openWindow(`/dashboard/bills?due=${act.billId || ""}`)
-        )
-    )
-    return
-  }
-
   if (action === "later" && act.url) {
+    // Headless snooze: quiet through tomorrow, then the schedule resumes.
     event.waitUntil(
-      actOnServer("snooze").catch(() => {
-        /* a missed snooze just means the next reminder still fires */
-      })
+      fetch(act.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          endpoint: act.endpoint,
+          secret: act.secret,
+          billId: act.billId,
+          periodKey: act.periodKey,
+          action: "snooze",
+        }),
+      }).catch(() => {})
     )
     return
   }
 
-  // "Pay now" or a plain tap: bring the app up on the due drawer.
   const target =
-    action === "pay" && data.url ? data.url : data.url || "/dashboard/bills"
+    action === "paid" && data.payUrl
+      ? data.payUrl
+      : data.url || "/dashboard/bills"
   event.waitUntil(
     (async () => {
       const clientList = await self.clients.matchAll({

@@ -102,12 +102,15 @@ Deno.serve(async () => {
   let dueBills = 0
 
   for (const bill of (bills ?? []) as BillRow[]) {
-    // Same decision as the app's shouldRemindToday: the next unsettled
-    // occurrence at or after today must be inside the reminder window.
+    // Same decision as the app's shouldRemindToday — sparse cadence: the
+    // lead day before, the due day itself, and the lead day after (overdue).
+    // Never a daily nag.
     const dueDays: number[] = bill.dueDays ?? []
     const paid: string[] = bill.paidPeriods ?? []
-    const snoozed = bill.snoozedUntil !== null && bill.snoozedUntil >= today
-    if (snoozed) continue
+    const snoozedThrough =
+      bill.snoozedUntil !== null && bill.snoozedUntil > today
+    const snoozePromisedToday = bill.snoozedUntil === today
+    if (snoozedThrough) continue
 
     let periodKey: string | null = null
     let daysUntil = 0
@@ -118,8 +121,11 @@ Deno.serve(async () => {
       const key = `${month}:${dueDay}`
       if (paid.includes(key)) continue
       const delta = diffDays(today, dayKey)
-      if (delta > bill.remindDaysBefore) continue
-      // Negative delta = overdue: it stays in the window and keeps nagging.
+      const scheduled =
+        delta === 0 ||
+        delta === bill.remindDaysBefore ||
+        delta === -bill.remindDaysBefore
+      if (!scheduled && !snoozePromisedToday) continue
       periodKey = key
       daysUntil = delta
       break
@@ -152,11 +158,14 @@ Deno.serve(async () => {
           title: `${bill.name} ${when}`,
           body: `${taka} taka — pay it now or snooze until tomorrow.`,
           tag: `bill-${bill.id}-${periodKey}`,
+          // Plain tap: the due drawer with the same choices.
           url: `/dashboard/bills?due=${bill.id}`,
+          // "Mark as paid" opens the prefilled quick-create; the user then
+          // creates the record or skips.
+          payUrl: `/dashboard/bills?add=expense&pay=${bill.id}`,
           actions: [
-            { action: "paid", title: "Already paid" },
-            { action: "pay", title: "Pay now" },
-            { action: "later", title: "Tomorrow" },
+            { action: "paid", title: "Mark as paid" },
+            { action: "later", title: "Remind me tomorrow" },
           ],
           act: {
             url: `${SUPABASE_URL}/functions/v1/bill-action`,

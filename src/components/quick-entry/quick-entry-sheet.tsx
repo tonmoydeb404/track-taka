@@ -259,10 +259,7 @@ function QuickEntryForm({
   )
   const billId = entry.billId
   const billQuery = useRxQuery<BillDoc>(
-    useCallback(
-      (db) => (billId ? db.bills.findOne(billId) : null),
-      [billId]
-    )
+    useCallback((db) => (billId ? db.bills.findOne(billId) : null), [billId])
   )
   const prefillQuery = useRxQuery<NoteDoc>(
     useCallback(
@@ -582,7 +579,9 @@ function QuickEntryFields({
                 }
                 toast("Transaction removed")
               } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Could not undo")
+                toast.error(
+                  err instanceof Error ? err.message : "Could not undo"
+                )
               }
             },
           },
@@ -612,11 +611,13 @@ function QuickEntryFields({
 
   const saveLabel = editing
     ? "Save changes"
-    : type === "expense"
-      ? "Save expense"
-      : type === "income"
-        ? "Save income"
-        : "Save transfer"
+    : bill && type === "expense"
+      ? `Pay ${bill.name}`
+      : type === "expense"
+        ? "Save expense"
+        : type === "income"
+          ? "Save income"
+          : "Save transfer"
 
   return (
     <>
@@ -952,8 +953,20 @@ function QuickEntryFields({
         </form>
       </ResponsiveDialogBody>
 
-      {/* Sticky save — submits the form via its id */}
-      <ResponsiveDialogFooter>
+      {/* Sticky save — submits the form via its id. Paying a bill adds an
+          explicit Skip: the prefilled entry can be dropped without recording
+          or settling anything. */}
+      <ResponsiveDialogFooter className="flex-col gap-2 sm:flex-row">
+        {bill && !editing ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full text-muted-foreground sm:w-auto"
+            onClick={() => entry.close()}
+          >
+            Skip — don't record
+          </Button>
+        ) : null}
         <Button
           type="submit"
           form="quick-entry-form"

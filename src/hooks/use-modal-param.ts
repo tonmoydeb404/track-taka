@@ -115,18 +115,18 @@ export function useQuickEntryParams() {
     /** Khata row the new transaction starts from; null means "blank". */
     fromNoteId: add.isOpen ? (searchQueries.get("from") ?? null) : null,
     /** Recurring bill being paid; null means the entry is standalone. */
-    billId: add.isOpen ? (searchQueries.get("bill") ?? null) : null,
+    billId: add.isOpen ? (searchQueries.get("pay") ?? null) : null,
     /** Changes on every open; use as a React key to reset the form. */
     session: `${add.session}:${edit.session}`,
     openAdd: (type: TransactionType = "expense", changes?: ModalParamChanges) =>
-      add.open(type, { clear: ["edit", "from", "bill"], ...changes }),
+      add.open(type, { clear: ["edit", "from", "pay"], ...changes }),
     // Also drops `?tx` so editing from the detail sheet replaces it in one
     // navigation — back then returns to the detail sheet.
     openEdit: (txId: string) =>
-      edit.open(txId, { clear: ["add", "tx", "from", "bill"] }),
+      edit.open(txId, { clear: ["add", "tx", "from", "pay"] }),
     close: () =>
       add.isOpen
-        ? add.close({ clear: ["from", "bill"] })
-        : edit.close({ clear: ["from", "bill"] }),
+        ? add.close({ clear: ["from", "pay"] })
+        : edit.close({ clear: ["from", "pay"] }),
   }
 }

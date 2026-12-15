@@ -247,7 +247,7 @@ export function BillsPage() {
                       daysUntil: Infinity,
                       settled: true,
                       state: "upcoming",
-                      inReminderWindow: false,
+                      isReminderDay: false,
                     }}
                     onEdit={() => modal.open(bill.id)}
                     onSettle={() => {}}
