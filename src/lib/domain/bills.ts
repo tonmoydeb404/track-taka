@@ -96,7 +96,8 @@ export function billStatus(
   const thisMonth = monthKey(today)
   const months = [thisMonth, nextMonthKey(thisMonth)]
   const occurrences = billOccurrences(bill, months)
-  const snoozedThrough = bill.snoozedUntil !== null && bill.snoozedUntil > todayKey
+  const snoozedThrough =
+    bill.snoozedUntil !== null && bill.snoozedUntil > todayKey
   const snoozePromisedToday = bill.snoozedUntil === todayKey
 
   // An unpaid occurrence before today is overdue: it keeps its state.
