@@ -130,11 +130,27 @@ async function create(): Promise<AppDatabase> {
   // Migrate stored data from earlier schema versions (a no-op on fresh
   // installs) before anything reads or writes the collections. Every
   // collection with a migrationStrategies entry must be started here.
+  // Multiple tabs (and React StrictMode's double-effect) can race on the
+  // same migration; RxDB throws DM1 ("Migration has already run") to the
+  // loser of that race, which is exactly the outcome we want — so it is
+  // swallowed and the database opens normally.
+  type Migratable = {
+    getMigrationState(): { startMigration(): Promise<void> }
+  }
+  async function migrateCollection(collection: Migratable) {
+    try {
+      await collection.getMigrationState().startMigration()
+    } catch (error) {
+      const code = (error as { code?: string } | undefined)?.code
+      if (code !== "DM1") throw error
+    }
+  }
+
   await Promise.all([
-    db.accounts.getMigrationState().startMigration(),
-    db.transactions.getMigrationState().startMigration(),
-    db.budgets.getMigrationState().startMigration(),
-    db.settings.getMigrationState().startMigration(),
+    migrateCollection(db.accounts),
+    migrateCollection(db.transactions),
+    migrateCollection(db.budgets),
+    migrateCollection(db.settings),
   ])
 
   // Ask the browser not to evict our data under storage pressure.
