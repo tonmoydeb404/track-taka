@@ -6,7 +6,7 @@ import { useDatabase, type AccountDoc } from "@/lib/db"
 
 export type AccountDraft = Pick<
   AccountDoc,
-  "name" | "type" | "color" | "icon" | "openingBalance"
+  "name" | "type" | "color" | "openingBalance"
 >
 
 function checkDraft(draft: Partial<AccountDraft>) {

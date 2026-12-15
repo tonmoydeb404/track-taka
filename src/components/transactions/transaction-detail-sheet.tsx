@@ -172,7 +172,6 @@ export function TransactionDetailSheet() {
                   <span className="truncate">{account.name}</span>
                   <AccountIcon
                     type={account.type}
-                    icon={account.icon}
                     name={account.name}
                     color={account.color}
                     size={13}
@@ -189,7 +188,6 @@ export function TransactionDetailSheet() {
                     <span className="truncate">{toAccount.name}</span>
                     <AccountIcon
                       type={toAccount.type}
-                      icon={toAccount.icon}
                       name={toAccount.name}
                       color={toAccount.color}
                       size={13}

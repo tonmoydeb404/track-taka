@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { BellOff, BellRing, Loader2 } from "lucide-react"
+import { BellOff, BellRing, Loader2, LogIn } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { getSupabaseClient } from "@/lib/auth/client"
+import { useAuth } from "@/lib/auth"
+import { getSupabaseClient, isAuthConfigured } from "@/lib/auth/client"
 import {
   disablePush,
   enablePush,
@@ -31,10 +32,13 @@ const REASON_TEXT: Record<string, string> = {
 }
 
 /**
- * The push toggle for bill reminders. Requests permission on a tap (never on
- * load), subscribes this device and stores the endpoint for the daily cron.
+ * The push toggle for bill reminders. Requires a signed-in account (the
+ * subscription is stored against it) and requests permission on a tap
+ * (never on load), then subscribes this device for the daily cron.
  */
 export function RemindersCard({ className }: { className?: string }) {
+  const auth = useAuth()
+  const signedOut = auth.status !== "signed-in"
   const [phase, setPhase] = useState<Phase>({ kind: "loading" })
   const [permission, setPermission] = useState<
     NotificationPermission | "unsupported"
@@ -68,6 +72,10 @@ export function RemindersCard({ className }: { className?: string }) {
         setPhase({ kind: "needs-install" })
         return
       }
+      if (signedOut) {
+        setPhase({ kind: "off" })
+        return
+      }
       // If the browser re-issued this device's subscription, keep the
       // stored keys in sync before anything reads them.
       await refreshPushSubscription().catch(() => {})
@@ -80,7 +88,7 @@ export function RemindersCard({ className }: { className?: string }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [signedOut])
 
   const enable = async () => {
     setPhase({ kind: "busy" })
@@ -129,7 +137,17 @@ export function RemindersCard({ className }: { className?: string }) {
             A daily ping at 9 in the morning when a bill is coming due.
           </p>
         </div>
-        {phase.kind === "loading" || phase.kind === "busy" ? (
+        {signedOut ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!isAuthConfigured}
+            onClick={() => void auth.signIn()}
+          >
+            <LogIn aria-hidden="true" />
+            Sign in
+          </Button>
+        ) : phase.kind === "loading" || phase.kind === "busy" ? (
           <Loader2
             className="mt-1 size-4 shrink-0 animate-spin text-muted-foreground"
             aria-hidden="true"
@@ -147,6 +165,14 @@ export function RemindersCard({ className }: { className?: string }) {
         ) : null}
       </div>
 
+      {signedOut ? (
+        <p className="mt-3 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+          Reminders live in your Track Taka account —{" "}
+          {isAuthConfigured
+            ? "sign in with Google to enable them."
+            : "sign in once cloud sync is set up."}
+        </p>
+      ) : null}
       {phase.kind === "error" ? (
         <p
           className="mt-3 rounded-lg bg-expense/10 px-3 py-2.5 text-sm text-expense"

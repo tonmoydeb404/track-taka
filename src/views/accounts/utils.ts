@@ -2,11 +2,7 @@ import { dayKey } from "@/lib/domain"
 
 // Account metadata now lives in lib/domain so the account dialog can be
 // shared by the accounts view and the quick-entry dialog; re-exported here.
-export {
-  ACCOUNT_TYPES,
-  ACCOUNT_TYPE_LABELS,
-  PRESET_COLORS,
-} from "@/lib/domain"
+export { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, PRESET_COLORS } from "@/lib/domain"
 
 /** ISO date for a YYYY-MM-DD input — keeps the current time when it's today. */
 export function isoFromDate(dateStr: string): string {

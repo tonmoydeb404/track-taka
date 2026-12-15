@@ -4,7 +4,7 @@
 // plain UTC date is the same calendar day there at send time.
 
 import type { BillDoc } from "../db/types"
-import { daysInMonth, monthKey, type MonthKey } from "./dates"
+import { dayKey, daysInMonth, monthKey, type MonthKey } from "./dates"
 
 /** Settled-period key: one per (month, due day). */
 export function billPeriodKey(month: MonthKey, dueDay: number): string {
@@ -45,18 +45,24 @@ export type BillOccurrence = {
 
 /**
  * Every occurrence of the bill within `months` (each month and its clamped
- * due days), with its settled flag. Sorted oldest first.
+ * due days), with its settled flag. Sorted oldest first. Occurrences that
+ * fall before the bill was created are skipped entirely: a bill created on
+ * the 20th with a due day of the 5th was never due on the 5th — it becomes
+ * due from its next occurrence.
  */
 export function billOccurrences(
   bill: BillDoc,
   months: MonthKey[]
 ): BillOccurrence[] {
+  const createdDay = bill.createdAt ? dayKey(new Date(bill.createdAt)) : null
   const out: BillOccurrence[] = []
   for (const month of months) {
     for (const dueDay of bill.dueDays) {
       const effectiveDay = clampedDueDay(month, dueDay)
+      const dayKey = billDueDayKey(month, dueDay)
+      if (createdDay !== null && dayKey < createdDay) continue
       out.push({
-        dayKey: billDueDayKey(month, dueDay),
+        dayKey,
         month,
         dueDay,
         effectiveDay,

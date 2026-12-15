@@ -32,13 +32,13 @@ function withoutSyncColumns(doc: AnyDoc): AnyDoc {
 }
 
 /**
- * Accounts pulled from rows written before the icon column existed lack the
- * field entirely; default it so the pull validates against the schema even
- * while the SQL migration is pending.
+ * Accounts never store a provider logo — logos are name-matched at render
+ * time — so the column (if the server still has it) is stripped before the
+ * pull writes the row locally.
  */
 function withoutAccountSyncColumns(doc: AnyDoc): AnyDoc {
   const clone = withoutSyncColumns(doc)
-  if (clone.icon === undefined) clone.icon = null
+  delete clone.icon
   return clone
 }
 

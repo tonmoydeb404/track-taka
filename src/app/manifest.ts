@@ -105,8 +105,6 @@ export default function manifest(): MetadataRoute.Manifest {
     // Siri / OS-level automation entry point: a URL scheme the Shortcuts app
     // can open to pre-fill a transaction (e.g. "Hey Siri, add expense 500
     // bKash"). The dashboard reads `?quick=` and opens the quick-entry sheet.
-    protocol_handlers: [
-      { protocol: "web+tracktaka", url: "/dashboard?%s" },
-    ],
+    protocol_handlers: [{ protocol: "web+tracktaka", url: "/dashboard?%s" }],
   }
 }

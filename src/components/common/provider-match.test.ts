@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  matchProviderName,
-  providerNameSuggestions,
-  resolveProviderIcon,
-} from "./provider-match"
+import { matchProviderName, providerNameSuggestions } from "./provider-match"
 
 describe("providerNameSuggestions", () => {
   it("matches labels regardless of case, spacing and hyphens", () => {
@@ -58,13 +54,5 @@ describe("matchProviderName", () => {
     expect(matchProviderName("Cash wallet")).toBeNull()
     expect(matchProviderName("bKash savings")).toBeNull()
     expect(matchProviderName("")).toBeNull()
-  })
-})
-
-describe("resolveProviderIcon", () => {
-  it("prefers the stored choice", () => {
-    expect(resolveProviderIcon("visa", "bKash")).toBe("visa")
-    expect(resolveProviderIcon(null, "bKash")).toBe("bkash")
-    expect(resolveProviderIcon(null, "Cash wallet")).toBeNull()
   })
 })

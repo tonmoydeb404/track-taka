@@ -68,7 +68,6 @@ export function AccountSheet({
             {account ? (
               <AccountIcon
                 type={account.type}
-                icon={account.icon}
                 name={account.name}
                 color={account.color}
                 size={18}

@@ -93,7 +93,6 @@ function AccountListItem({
         <span className="flex min-w-0 flex-1 items-center gap-3 sm:w-full sm:flex-none">
           <AccountIcon
             type={account.type}
-            icon={account.icon}
             name={account.name}
             color={account.color}
             size={18}

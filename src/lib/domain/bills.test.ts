@@ -101,6 +101,25 @@ describe("billStatus", () => {
     })
     expect(billStatus(b, "2027-01-05").settled).toBe(true)
   })
+
+  it("never flags occurrences that predate the bill's creation", () => {
+    // Created on the 8th with a due day of the 5th: the missed 5th is not
+    // "overdue" — the bill simply starts from its next occurrence.
+    const b = bill({
+      createdAt: new Date(2027, 0, 8, 12).toISOString(),
+      dueDays: [5],
+      paidPeriods: [],
+    })
+    const status = billStatus(b, "2027-01-09")
+    expect(status.state).toBe("upcoming")
+    expect(status.next?.dayKey).toBe("2027-02-05")
+    // Created on the due day itself: today counts.
+    const createdToday = bill({
+      createdAt: new Date(2027, 0, 5, 12).toISOString(),
+      dueDays: [5],
+    })
+    expect(billStatus(createdToday, "2027-01-05").state).toBe("due")
+  })
 })
 
 describe("shouldRemindToday", () => {

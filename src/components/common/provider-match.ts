@@ -68,15 +68,3 @@ export function matchProviderName(name: string): ProviderIconMeta | null {
   const key = normalize(name)
   return BY_NORMALIZED_NAME.get(key) ?? null
 }
-
-/**
- * The logo an account shows: the explicitly chosen one, else a name match,
- * else nothing. Stored choices always win — the picker stays honest.
- */
-export function resolveProviderIcon(
-  icon: string | null | undefined,
-  name: string
-): string | null {
-  if (icon) return icon
-  return matchProviderName(name)?.id ?? null
-}

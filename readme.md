@@ -121,7 +121,7 @@ public/           # PWA assets + hand-written service worker
 Cloud state lives in `supabase/` — run `supabase db push` for migrations,
 `supabase functions deploy <name>` for the Edge Functions, and set the
 function secrets (`VAPID_*`, `SERVICE_ROLE_KEY`) once. See the header of
-`supabase/migrations/20261215120300_bills_push_and_account_icons.sql` for the reminder
+`supabase/migrations/20261215120300_bills_and_push_reminders.sql` for the reminder
 pipeline's one-time setup.
 
 ### Design

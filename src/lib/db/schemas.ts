@@ -21,9 +21,10 @@ const PAISA = {
 export const accountSchema: RxJsonSchema<AccountDoc> = {
   title: "account",
   // v1: added the "person" account type (money someone holds for the user).
-  // v2: added `icon`, a provider logo id (PROVIDER_ICONS); null = generic.
+  // v2: added `icon` (provider logo id) — removed again in v3: logos are
+  // derived from the account name at render time, nothing is stored.
   // Schema changes need a version bump; database.ts carries the strategies.
-  version: 2,
+  version: 3,
   primaryKey: "id",
   type: "object",
   properties: {
@@ -34,7 +35,6 @@ export const accountSchema: RxJsonSchema<AccountDoc> = {
       enum: ["cash", "mobile", "bank", "card", "person"],
     },
     color: { type: "string", maxLength: 32 },
-    icon: { type: ["string", "null"], maxLength: 64 },
     openingBalance: {
       type: "integer",
       minimum: -1_000_000_000_000,
@@ -49,7 +49,6 @@ export const accountSchema: RxJsonSchema<AccountDoc> = {
     "name",
     "type",
     "color",
-    "icon",
     "openingBalance",
     "archived",
     "createdAt",

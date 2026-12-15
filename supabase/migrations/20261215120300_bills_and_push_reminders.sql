@@ -1,4 +1,4 @@
--- Recurring bills, the push reminder pipeline, and account provider icons.
+-- Recurring bills and the push reminder pipeline.
 --
 -- Deploy BEFORE updating any client (the client's collections mirror the
 -- tables below, camelCase columns, exactly like every other collection).
@@ -10,7 +10,10 @@
 --   push_subscriptions  one row per device (endpoint + encryption keys +
 --                    per-device secret for notification buttons) —
 --                    multi-device by design; server-only, never synced
---   accounts."icon"  provider logo id (PROVIDER_ICONS); null = generic
+--
+-- Account logos are never stored: they are name-matched against bundled
+-- provider marks at render time. The drop below cleans up after a partial
+-- run of an earlier draft of this migration that added the column.
 --
 -- Delivery: the daily cron fans due (bill × device) pairs into the
 -- `bill_push` pgmq queue; a per-minute drain delivers via Web Push.
@@ -27,10 +30,10 @@
 --   select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
 --   select vault.create_secret('<service-role-key>', 'service_key');
 
--- ─── account provider icons ──────────────────────────────────────────────────
+-- ─── account provider logos (never stored) ──────────────────────────────────
 
 alter table public.accounts
-  add column if not exists "icon" text;
+  drop column if exists "icon";
 
 -- ─── bills ───────────────────────────────────────────────────────────────────
 

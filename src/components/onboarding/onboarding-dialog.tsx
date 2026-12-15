@@ -49,17 +49,21 @@ const WEEK_OPTIONS: { value: WeekStart; label: string }[] = [
   { value: "monday", label: "Monday" },
 ]
 
-const STEPS = 3
-
+type Step = "login" | "prefs" | "account"
 type Prefs = { theme: ThemeMode; weekStart: WeekStart }
 type AccountForm = { name: string; type: AccountType; openingBalance: string }
 
 /**
- * First-run onboarding wizard: appearance preferences, then the user's first
- * account (mandatory — no skip). The dialog is blocking: dismissible={false}
- * stops swipe/backdrop on mobile, the controlled open state ignores esc on
+ * First-run onboarding wizard: sign in first (skippable — cloud sync stays
+ * optional), then appearance preferences, then the user's first account
+ * (mandatory — no skip). The dialog is blocking: dismissible={false} stops
+ * swipe/backdrop on mobile, the controlled open state ignores esc on
  * desktop, and the close button is hidden via dialogClassName. When finished
  * it stamps `onboardedAt` on the settings document so it never opens again.
+ *
+ * The login step sits first so the Google round-trip (a full page redirect)
+ * happens before anything the user might half-finish, and it auto-skips for
+ * an already signed-in session.
  */
 export function OnboardingDialog() {
   const settings = useSettings()
@@ -68,7 +72,11 @@ export function OnboardingDialog() {
   const { setTheme } = useTheme()
   const auth = useAuth()
 
-  const [step, setStep] = useState(0)
+  // Login is the first step unless the session already covers it.
+  const loginDone = auth.status === "signed-in" || !isAuthConfigured
+  const totalSteps = loginDone ? 2 : 3
+
+  const [step, setStep] = useState<Step>(loginDone ? "prefs" : "login")
   // Draft preferences; mirrors the stored settings until the user picks one.
   const [draft, setDraft] = useState<Prefs | null>(null)
   const [account, setAccount] = useState<AccountForm>({
@@ -91,9 +99,22 @@ export function OnboardingDialog() {
   }
   const open = !settings.isLoading && settings.onboardedAt === null
 
+  /** Position of the current step for the progress dots. */
+  const stepIndex =
+    step === "login"
+      ? 0
+      : step === "prefs"
+        ? loginDone
+          ? 0
+          : 1
+        : totalSteps - 1
+
   function pick(patch: Partial<Prefs>) {
     setDraft({ ...prefs, ...patch })
   }
+
+  /** The login step's Skip — cloud sync stays optional. */
+  const leaveLogin = () => setStep("prefs")
 
   function pickTheme(theme: ThemeMode) {
     pick({ theme })
@@ -121,7 +142,6 @@ export function OnboardingDialog() {
           name,
           type: account.type,
           color: PRESET_COLORS[0],
-          icon: null,
           openingBalance,
         })
         accountCreated.current = true
@@ -154,19 +174,19 @@ export function OnboardingDialog() {
             aria-hidden="true"
             className="flex items-center gap-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:hidden"
           >
-            {Array.from({ length: STEPS }, (_, i) => (
+            {Array.from({ length: totalSteps }, (_, i) => (
               <span
                 key={i}
                 className={cn(
                   "h-1.5 w-6 rounded-full transition-colors",
-                  i === step ? "bg-primary" : "bg-muted-foreground/30"
+                  i === stepIndex ? "bg-primary" : "bg-muted-foreground/30"
                 )}
               />
             ))}
           </div>
-          <span className="sr-only">{`Step ${step + 1} of ${STEPS}`}</span>
+          <span className="sr-only">{`Step ${stepIndex + 1} of ${totalSteps}`}</span>
 
-          {step === 0 ? (
+          {step === "login" ? (
             <div className="flex items-center gap-3 pt-1">
               <BrandMark className="size-10 shrink-0" label="" />
               <div className="flex flex-col gap-1.5 text-left">
@@ -174,12 +194,19 @@ export function OnboardingDialog() {
                   Welcome to Track Taka
                 </ResponsiveDialogTitle>
                 <ResponsiveDialogDescription>
-                  A few quick steps before you start — you can change these
-                  anytime in Settings.
+                  Sign in first — everything after this stays in sync with your
+                  account. Skippable, and changeable anytime in Settings.
                 </ResponsiveDialogDescription>
               </div>
             </div>
-          ) : step === 1 ? (
+          ) : step === "prefs" ? (
+            <div className="flex flex-col gap-1.5 pt-1 text-left">
+              <ResponsiveDialogTitle>Make it yours</ResponsiveDialogTitle>
+              <ResponsiveDialogDescription>
+                Theme and week start — changeable anytime in Settings.
+              </ResponsiveDialogDescription>
+            </div>
+          ) : (
             <div className="flex flex-col gap-1.5 pt-1 text-left">
               <ResponsiveDialogTitle>
                 Add your first account
@@ -189,18 +216,35 @@ export function OnboardingDialog() {
                 add more accounts anytime.
               </ResponsiveDialogDescription>
             </div>
-          ) : (
-            <div className="flex flex-col gap-1.5 pt-1 text-left">
-              <ResponsiveDialogTitle>Back up &amp; sync</ResponsiveDialogTitle>
-              <ResponsiveDialogDescription>
-                Optional — the app works fully without an account.
-              </ResponsiveDialogDescription>
-            </div>
           )}
         </ResponsiveDialogHeader>
 
         <ResponsiveDialogBody className="flex flex-col gap-5">
-          {step === 0 ? (
+          {step === "login" ? (
+            auth.status === "signed-in" ? (
+              <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-4">
+                <CloudCheck
+                  className="mt-0.5 size-5 shrink-0 text-income"
+                  aria-hidden="true"
+                />
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium">
+                    Connected as {auth.email ?? "your Google account"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Your records sync to your account automatically — including
+                    everything you add offline.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Keep a secure copy of your records in the cloud and use Track
+                Taka on every device. You can skip this and enable it later in
+                Settings.
+              </p>
+            )
+          ) : step === "prefs" ? (
             <>
               <div className="flex flex-col gap-2">
                 <p className="px-1 text-sm font-medium">Theme</p>
@@ -221,7 +265,7 @@ export function OnboardingDialog() {
                 />
               </div>
             </>
-          ) : step === 1 ? (
+          ) : step === "account" ? (
             <>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="onboarding-account-name">Name</Label>
@@ -302,80 +346,47 @@ export function OnboardingDialog() {
                 )}
               </div>
             </>
-          ) : (
-            <>
-              {auth.status === "signed-in" ? (
-                <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-4">
-                  <CloudCheck
-                    className="mt-0.5 size-5 shrink-0 text-income"
-                    aria-hidden="true"
-                  />
-                  <div className="flex flex-col gap-1">
-                    <p className="text-sm font-medium">
-                      Connected as {auth.email ?? "your Google account"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Your records sync to your account automatically —
-                      including everything you add offline.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  <p className="text-sm text-muted-foreground">
-                    Keep a secure copy of your records in the cloud and use
-                    Track Taka on every device. You can skip this and enable it
-                    later in Settings.
-                  </p>
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    disabled={!isAuthConfigured}
-                    onClick={() => void auth.signIn()}
-                  >
-                    <LogIn className="size-4" aria-hidden="true" />
-                    Continue with Google
-                  </Button>
-                  {!isAuthConfigured ? (
-                    <p className="text-xs text-muted-foreground">
-                      Cloud sync isn&rsquo;t set up in this build yet.
-                    </p>
-                  ) : null}
-                </div>
-              )}
-            </>
-          )}
+          ) : null}
         </ResponsiveDialogBody>
 
         <ResponsiveDialogFooter>
-          {step === 0 ? (
-            <Button className="w-full sm:w-auto" onClick={() => setStep(1)}>
-              Next
-            </Button>
-          ) : step === 1 ? (
+          {step === "login" ? (
             <>
               <Button
-                variant="outline"
-                className="flex-1 sm:flex-none"
-                onClick={() => setStep(0)}
-                disabled={saving}
+                className="w-full sm:flex-1"
+                disabled={!isAuthConfigured}
+                onClick={() => void auth.signIn()}
               >
-                Back
+                <LogIn className="size-4" aria-hidden="true" />
+                Continue with Google
               </Button>
               <Button
-                className="flex-1 sm:flex-none"
-                onClick={() => setStep(2)}
-                disabled={saving}
+                variant="ghost"
+                className="w-full text-muted-foreground sm:w-auto"
+                onClick={leaveLogin}
               >
-                Next
+                Skip for now
               </Button>
+              {!isAuthConfigured ? (
+                <p className="text-xs text-muted-foreground">
+                  Cloud sync isn&rsquo;t set up in this build yet — you can skip
+                  this step.
+                </p>
+              ) : null}
             </>
+          ) : step === "prefs" ? (
+            <Button
+              className="w-full sm:w-auto"
+              onClick={() => setStep("account")}
+            >
+              Next
+            </Button>
           ) : (
             <>
               <Button
                 variant="outline"
                 className="flex-1 sm:flex-none"
-                onClick={() => setStep(1)}
+                onClick={() => setStep("prefs")}
                 disabled={saving}
               >
                 Back

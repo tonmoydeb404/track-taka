@@ -46,6 +46,8 @@ type BillRow = {
   remindDaysBefore: number
   paidPeriods: string[]
   snoozedUntil: string | null
+  /** ISO timestamp — occurrences before the bill existed don't exist. */
+  createdAt: string
 }
 
 type SubscriptionRow = {
@@ -80,7 +82,7 @@ Deno.serve(async (req) => {
   const { data: bills, error: billsError } = await admin
     .from("bills")
     .select(
-      "id, user_id, name, amount, dueDays, remindDaysBefore, paidPeriods, snoozedUntil"
+      "id, user_id, name, amount, dueDays, remindDaysBefore, paidPeriods, snoozedUntil, createdAt"
     )
     .eq("active", true)
   if (billsError) {
@@ -121,11 +123,15 @@ Deno.serve(async (req) => {
     let periodKey: string | null = null
     let daysUntil = 0
     const sorted = [...dueDays].sort((a, b) => a - b)
+    // Occurrences before the bill was created never existed — a bill added
+    // on the 20th with a due day of the 5th is not overdue on creation.
+    const createdDay = bill.createdAt ? bill.createdAt.slice(0, 10) : null
     for (const dueDay of sorted) {
       const effective = Math.min(dueDay, clampedLast)
       const dayKey = `${month}-${String(effective).padStart(2, "0")}`
       const key = `${month}:${dueDay}`
       if (paid.includes(key)) continue
+      if (createdDay !== null && dayKey < createdDay) continue
       const delta = diffDays(today, dayKey)
       const scheduled =
         delta === 0 ||
