@@ -82,6 +82,7 @@
     "supabase": "^3.6.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "web-push": "^4.0.0"
   }
 }

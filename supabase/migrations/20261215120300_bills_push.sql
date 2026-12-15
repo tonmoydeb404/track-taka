@@ -110,53 +110,11 @@ revoke execute on function public.read_push_queue(integer, integer)
   from anon, authenticated, public;
 revoke execute on function public.delete_push_messages(bigint[])
   from anon, authenticated, public;
-
--- ─── test-harness rate limiting ─────────────────────────────────────────────
--- push-test sends real pushes; a looping client could burn the function
--- quota. One row per user, atomic claim with a 60-second cooldown.
-
-create table if not exists public.push_test_log (
-  user_id uuid        not null primary key references auth.users (id) on delete cascade,
-  sent_at timestamptz not null default now()
-);
-
-alter table public.push_test_log enable row level security;
-
-create or replace function public.claim_push_test(
-  p_user_id uuid,
-  p_cooldown_seconds integer
-)
-returns boolean
-language plpgsql
-as $$
-declare
-  claimed boolean;
-begin
-  update public.push_test_log
-  set sent_at = now()
-  where user_id = p_user_id
-    and sent_at < now() - make_interval(secs => p_cooldown_seconds)
-  returning true into claimed;
-  if claimed is not null then
-    return claimed;
-  end if;
-
-  begin
-    insert into public.push_test_log (user_id, sent_at)
-    values (p_user_id, now())
-    returning true into claimed;
-  exception
-    when unique_violation then
-      -- Row appeared between the update and the insert: still in cooldown
-      -- (its sent_at is now()), so deny.
-      claimed := false;
-  end;
-  return coalesce(claimed, false);
-end;
-$$;
-
-revoke execute on function public.claim_push_test(uuid, integer)
-  from anon, authenticated, public;
+-- The revokes above strip the default PUBLIC grant, which service_role
+-- inherited too — grant it back explicitly so the Edge Functions work.
+grant execute on function public.send_push_messages(jsonb[]) to service_role;
+grant execute on function public.read_push_queue(integer, integer) to service_role;
+grant execute on function public.delete_push_messages(bigint[]) to service_role;
 
 -- ─── crons: daily fan-out + per-minute drain ────────────────────────────────
 -- 03:00 UTC is 09:00 in Bangladesh (no DST). cron.schedule replaces any job

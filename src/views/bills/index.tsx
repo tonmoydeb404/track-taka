@@ -17,7 +17,6 @@ import {
   useTransactionActions,
 } from "@/hooks"
 import { dayKey, type BillStatus } from "@/lib/domain"
-import { queueBillReminderTest } from "@/lib/push"
 
 import { BillRow } from "./components/bill-row"
 import { BillSheet } from "./components/bill-sheet"
@@ -143,17 +142,6 @@ export function BillsPage() {
       onSnooze={() => void snooze(entry.bill)}
       onPauseToggle={() => void pauseToggle(entry.bill)}
       onDelete={() => void remove(entry.bill)}
-      onTest={() =>
-        void queueBillReminderTest(entry.bill.id)
-          .then(() =>
-            toast("Queued — the notification arrives within a minute")
-          )
-          .catch((e: unknown) =>
-            toast.error(
-              e instanceof Error ? e.message : "Could not queue the test"
-            )
-          )
-      }
     />
   )
 

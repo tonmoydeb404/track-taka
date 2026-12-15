@@ -9,6 +9,9 @@ const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 /** False until .env.local carries the Supabase project keys. */
 export const isAuthConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
 
+/** Project root URL (https://<ref>.supabase.co) — used for function calls. */
+export const SUPABASE_PROJECT_URL = SUPABASE_URL
+
 let client: SupabaseClient | null = null
 
 /**

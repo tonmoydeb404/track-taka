@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import { BellOff, BellRing, Loader2 } from "lucide-react"
-import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { getSupabaseClient } from "@/lib/auth/client"
@@ -13,7 +12,6 @@ import {
   notificationPermission,
   pushSupport,
   refreshPushSubscription,
-  sendTestPush,
 } from "@/lib/push"
 import { cn } from "@/lib/utils"
 
@@ -113,18 +111,6 @@ export function RemindersCard({ className }: { className?: string }) {
     }
   }
 
-  const sendTest = async () => {
-    setPhase({ kind: "busy" })
-    try {
-      await sendTestPush()
-      setPhase({ kind: "on" })
-      toast("Test sent — check your notifications")
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not send the test")
-      setPhase({ kind: "on" })
-    }
-  }
-
   return (
     <section
       aria-label="Bill reminders"
@@ -149,15 +135,10 @@ export function RemindersCard({ className }: { className?: string }) {
             aria-hidden="true"
           />
         ) : phase.kind === "on" ? (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button variant="ghost" size="sm" onClick={() => void sendTest()}>
-              Send test
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => void disable()}>
-              <BellOff aria-hidden="true" />
-              Turn off
-            </Button>
-          </div>
+          <Button variant="outline" size="sm" onClick={() => void disable()}>
+            <BellOff aria-hidden="true" />
+            Turn off
+          </Button>
         ) : phase.kind === "off" || phase.kind === "error" ? (
           <Button size="sm" onClick={() => void enable()}>
             <BellRing aria-hidden="true" />

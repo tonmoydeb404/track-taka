@@ -32,8 +32,6 @@ interface BillRowProps {
   onSnooze: () => void
   onPauseToggle: () => void
   onDelete: () => void
-  /** Queues this bill's reminder through the real pipeline (test harness). */
-  onTest?: () => void
   className?: string
 }
 
@@ -46,7 +44,6 @@ export function BillRow({
   onSnooze,
   onPauseToggle,
   onDelete,
-  onTest,
   className,
 }: BillRowProps) {
   const { Icon, className: tone } = BILL_STATE_META[status.state]
@@ -121,12 +118,6 @@ export function BillRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {onTest && !status.settled ? (
-            <DropdownMenuItem onSelect={onTest}>
-              <BellRing aria-hidden="true" />
-              Test this reminder
-            </DropdownMenuItem>
-          ) : null}
           {!status.settled ? (
             <DropdownMenuItem onSelect={onSettle}>
               <BellRing aria-hidden="true" />

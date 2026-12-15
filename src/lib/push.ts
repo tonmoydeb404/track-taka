@@ -9,6 +9,7 @@
 // of failing mysteriously.
 
 import { getSupabaseClient } from "@/lib/auth/client"
+import { SUPABASE_PROJECT_URL } from "@/lib/auth/client"
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""
 
@@ -135,11 +136,17 @@ export async function enablePush(): Promise<void> {
   // First-time grant: deliver a welcome push immediately, so the very first
   // thing the user sees is proof that reminders work end-to-end. Best
   // effort — a missed welcome costs nothing; the first real reminder uses
-  // the same subscription anyway.
+  // the same subscription anyway. The device's own secret authorizes the
+  // call (same pattern as the worker's snooze button).
   if (wasFirstGrant) {
-    await client.functions
-      .invoke("push-test", { body: { action: "welcome", endpoint } })
-      .catch(() => {})
+    const projectUrl = SUPABASE_PROJECT_URL
+    if (projectUrl) {
+      await fetch(`${projectUrl}/functions/v1/bill-action`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint, secret, action: "welcome" }),
+      }).catch(() => {})
+    }
   }
 }
 
@@ -169,37 +176,4 @@ export async function refreshPushSubscription(): Promise<void> {
       auth: String(sub.toJSON().keys?.auth ?? ""),
     })
     .eq("endpoint", sub.endpoint)
-}
-
-/** Direct test push to this user's devices (proves delivery works). */
-export async function sendTestPush(): Promise<void> {
-  const client = getSupabaseClient()
-  if (!client) throw new Error("Sign in first to receive bill reminders")
-  const { error } = await client.functions.invoke("push-test", {
-    body: { action: "send" },
-  })
-  if (error) throw await functionsErrorToMessage(error)
-}
-
-/** Queues a bill's reminder through the real pipeline (queue → drain → push). */
-export async function queueBillReminderTest(billId: string): Promise<void> {
-  const client = getSupabaseClient()
-  if (!client) throw new Error("Sign in first to receive bill reminders")
-  const { error } = await client.functions.invoke("push-test", {
-    body: { action: "queue-bill", billId },
-  })
-  if (error) throw await functionsErrorToMessage(error)
-}
-
-/** FunctionsHttpError bodies carry our user-safe {error} messages. */
-async function functionsErrorToMessage(
-  error: Error & { context?: Response }
-): Promise<Error> {
-  try {
-    const body = (await error.context?.json()) as { error?: string } | null
-    if (body?.error) return new Error(body.error)
-  } catch {
-    // fall through to the generic message
-  }
-  return new Error(error.message || "Could not run the test")
 }
