@@ -66,7 +66,13 @@ type QueueMessage = {
   notification: Record<string, unknown>
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  // verify_jwt is disabled for the cron path; the service-key apikey header
+  // the cron sends is the credential instead.
+  if (req.headers.get("apikey") !== SERVICE_ROLE) {
+    return new Response("forbidden", { status: 403 })
+  }
+
   const today = dhakaToday()
   const month = monthOf(today)
   const clampedLast = daysInMonthOf(today)
@@ -158,6 +164,7 @@ Deno.serve(async () => {
           title: `${bill.name} ${when}`,
           body: `${taka} taka — pay it now or snooze until tomorrow.`,
           tag: `bill-${bill.id}-${periodKey}`,
+          billId: bill.id,
           // Plain tap: the due drawer with the same choices.
           url: `/dashboard/bills?due=${bill.id}`,
           // "Mark as paid" opens the prefilled quick-create; the user then
@@ -181,7 +188,7 @@ Deno.serve(async () => {
 
   if (messages.length > 0) {
     const { error } = await admin.rpc("send_push_messages", {
-      msgs: messages as unknown as Json[],
+      msgs: messages,
     })
     if (error) {
       return new Response(JSON.stringify({ error: error.message }), {

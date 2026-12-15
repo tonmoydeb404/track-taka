@@ -156,3 +156,29 @@ export async function refreshPushSubscription(): Promise<void> {
     })
     .eq("endpoint", sub.endpoint)
 }
+
+/** Direct test push to this user's devices (proves delivery works). */
+export async function sendTestPush(): Promise<void> {
+  const client = getSupabaseClient()
+  if (!client) throw new Error("Sign in first to receive bill reminders")
+  const { error } = await client.functions.invoke("push-test", {
+    body: { action: "send" },
+  })
+  if (error) {
+    throw new Error(
+      error.message === "No devices subscribed — enable reminders first"
+        ? error.message
+        : "Could not send the test — try again"
+    )
+  }
+}
+
+/** Queues a bill's reminder through the real pipeline (queue → drain → push). */
+export async function queueBillReminderTest(billId: string): Promise<void> {
+  const client = getSupabaseClient()
+  if (!client) throw new Error("Sign in first to receive bill reminders")
+  const { error } = await client.functions.invoke("push-test", {
+    body: { action: "queue-bill", billId },
+  })
+  if (error) throw new Error(error.message || "Could not queue the test")
+}

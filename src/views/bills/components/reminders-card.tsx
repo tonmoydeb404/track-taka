@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { BellOff, BellRing, Loader2 } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { getSupabaseClient } from "@/lib/auth/client"
@@ -12,6 +13,7 @@ import {
   notificationPermission,
   pushSupport,
   refreshPushSubscription,
+  sendTestPush,
 } from "@/lib/push"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +24,7 @@ type Phase =
   | { kind: "off" }
   | { kind: "on" }
   | { kind: "busy" }
+  | { kind: "error"; message: string }
 
 const REASON_TEXT: Record<string, string> = {
   insecure: "Reminders need a secure (https) connection.",
@@ -88,8 +91,13 @@ export function RemindersCard({ className }: { className?: string }) {
       setPhase({ kind: "on" })
       setPermission("granted")
       await refreshDeviceCount()
-    } catch {
-      setPhase({ kind: "off" })
+    } catch (e) {
+      // enablePush throws with user-safe messages (sign-in requirement,
+      // denied permission) — they must reach the user, not disappear.
+      setPhase({
+        kind: "error",
+        message: e instanceof Error ? e.message : "Could not enable reminders",
+      })
     }
   }
 
@@ -101,6 +109,18 @@ export function RemindersCard({ className }: { className?: string }) {
       setPermission("default")
       setDeviceCount((n) => (n === null ? null : Math.max(0, n - 1)))
     } catch {
+      setPhase({ kind: "on" })
+    }
+  }
+
+  const sendTest = async () => {
+    setPhase({ kind: "busy" })
+    try {
+      await sendTestPush()
+      setPhase({ kind: "on" })
+      toast("Test sent — check your notifications")
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send the test")
       setPhase({ kind: "on" })
     }
   }
@@ -129,11 +149,16 @@ export function RemindersCard({ className }: { className?: string }) {
             aria-hidden="true"
           />
         ) : phase.kind === "on" ? (
-          <Button variant="outline" size="sm" onClick={() => void disable()}>
-            <BellOff aria-hidden="true" />
-            Turn off
-          </Button>
-        ) : phase.kind === "off" ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button variant="ghost" size="sm" onClick={() => void sendTest()}>
+              Send test
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => void disable()}>
+              <BellOff aria-hidden="true" />
+              Turn off
+            </Button>
+          </div>
+        ) : phase.kind === "off" || phase.kind === "error" ? (
           <Button size="sm" onClick={() => void enable()}>
             <BellRing aria-hidden="true" />
             Enable
@@ -141,6 +166,14 @@ export function RemindersCard({ className }: { className?: string }) {
         ) : null}
       </div>
 
+      {phase.kind === "error" ? (
+        <p
+          className="mt-3 rounded-lg bg-expense/10 px-3 py-2.5 text-sm text-expense"
+          role="alert"
+        >
+          {phase.message}
+        </p>
+      ) : null}
       {phase.kind === "unsupported" ? (
         <p className="mt-3 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
           {phase.reason}

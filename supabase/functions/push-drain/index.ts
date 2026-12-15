@@ -151,7 +151,13 @@ async function sendOne(msg: QueueMessage): Promise<"sent" | "gone" | "retry"> {
   }
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  // verify_jwt is disabled for the cron path; the service-key apikey header
+  // the cron sends is the credential instead.
+  if (req.headers.get("apikey") !== SERVICE_ROLE) {
+    return new Response("forbidden", { status: 403 })
+  }
+
   // Claim a batch: read messages hide from other drains for `vt` seconds.
   const { data: claimed, error } = await admin.rpc("read_push_queue", {
     qty: BATCH,

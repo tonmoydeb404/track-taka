@@ -471,14 +471,30 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(data.title || "Bill reminder", {
-      body: data.body || "",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
-      tag: data.tag || "bill-reminder",
-      data,
-      actions: data.actions || [],
-    })
+    (async () => {
+      // The app is open and visible? Skip the system notification — the
+      // page surfaces the bill itself (the due drawer opens via postMessage).
+      const clientList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      })
+      const visible = clientList.find(
+        (client) => client.visibilityState === "visible"
+      )
+      if (visible && data.billId) {
+        visible.postMessage({ type: "bill-reminder", billId: data.billId })
+        return
+      }
+
+      await self.registration.showNotification(data.title || "Bill reminder", {
+        body: data.body || "",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
+        tag: data.tag || "bill-reminder",
+        data,
+        actions: data.actions || [],
+      })
+    })()
   )
 })
 

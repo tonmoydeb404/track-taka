@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { HandCoins, SkipForward } from "lucide-react"
 import { toast } from "sonner"
 
@@ -25,11 +25,37 @@ import { billStatus, dayKey, formatMoney } from "@/lib/domain"
  * (create it, or skip); "Skip for this month" settles the cycle without
  * recording anything. The notification's own "Remind me tomorrow" button
  * never opens this drawer at all — it just snoozes.
+ *
+ * When a push arrives while the app is open and visible, the service worker
+ * skips the system notification and posts a message instead; this component
+ * listens for it and opens the drawer in place.
  */
 export function BillDueSheet() {
   const due = useModalParam("due")
   const quickEntry = useQuickEntryParams()
   const billActions = useBillActions()
+
+  // The modal param object is recreated per render; the worker-message
+  // listener reads it through a ref so it subscribes exactly once. (Ref
+  // mutation happens in an effect — never during render.)
+  const dueRef = useRef(due)
+  useEffect(() => {
+    dueRef.current = due
+  }, [due])
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker) return
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; billId?: string } | null
+      if (data?.type === "bill-reminder" && data.billId) {
+        dueRef.current.open(data.billId)
+      }
+    }
+    navigator.serviceWorker.addEventListener("message", onMessage)
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onMessage)
+    }
+  }, [])
 
   const { data, isLoading } = useRxQuery<BillDoc>(
     useCallback(
@@ -68,6 +94,10 @@ export function BillDueSheet() {
           : "Already settled"
     : ""
 
+  // A reminder can outlive its bill (deleted after the cron queued the
+  // push) — say so instead of showing a hollow drawer.
+  const missing = !isLoading && !bill
+
   return (
     <ResponsiveDialog
       open={due.isOpen}
@@ -82,7 +112,11 @@ export function BillDueSheet() {
             {bill?.name ?? "Bill reminder"}
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            {isLoading ? "Loading…" : stateLine}
+            {isLoading
+              ? "Loading…"
+              : missing
+                ? "This bill no longer exists."
+                : stateLine}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
