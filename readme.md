@@ -17,7 +17,7 @@ cron, queues, web push) · Zustand (UI state) · Recharts · Vitest.
   with last-write-wins conflict handling. Works fully offline; sign-in is
   optional.
 - **Accounts with provider logos** — cash, mobile money, bank, card, and
-  *person* accounts. 25 bundled Bangladeshi provider marks (bKash, Nagad,
+  _person_ accounts. 25 bundled Bangladeshi provider marks (bKash, Nagad,
   Rocket, the banks) picked automatically from an account's name, and an
   icon registry generated from Wikimedia/Clearbit by
   `scripts/fetch-provider-icons.mjs`.
@@ -30,7 +30,7 @@ cron, queues, web push) · Zustand (UI state) · Recharts · Vitest.
   Supabase Queues (pgmq) → Web Push (VAPID, `@negrel/webpush`), multi-device,
   with notification buttons ("Mark as paid", "Remind me tomorrow") that work
   headlessly. A welcome push confirms the first enable.
-- **Budgets that keep history** — budget *plans* with a start month that
+- **Budgets that keep history** — budget _plans_ with a start month that
   carry forward, an overall monthly budget, and per-category limits.
   Past months always show the limits that governed them.
 - **Lending done right** — "person" accounts are receivables: lend/repay are
@@ -50,25 +50,26 @@ pnpm install
 pnpm dev        # http://localhost:3000
 ```
 
-| Script               | Purpose                                    |
-| -------------------- | ------------------------------------------ |
-| `pnpm dev`           | Development server                         |
-| `pnpm build`         | Production build + SW precache generation  |
-| `pnpm start`         | Serve the production app                   |
-| `pnpm lint`          | ESLint                                     |
-| `pnpm typecheck`     | TypeScript, no emit                        |
-| `pnpm format`        | Prettier                                   |
-| `pnpm test`          | Vitest unit tests (domain logic)           |
+| Script           | Purpose                                   |
+| ---------------- | ----------------------------------------- |
+| `pnpm dev`       | Development server                        |
+| `pnpm build`     | Production build + SW precache generation |
+| `pnpm start`     | Serve the production app                  |
+| `pnpm lint`      | ESLint                                    |
+| `pnpm typecheck` | TypeScript, no emit                       |
+| `pnpm format`    | Prettier                                  |
+| `pnpm test`      | Vitest unit tests (domain logic)          |
 
 Utility scripts (all run with `node scripts/<name>.mjs`):
 
-| Script                       | Purpose                                            |
-| ---------------------------- | -------------------------------------------------- |
-| `generate-sw-precache.mjs`   | Regenerates the service worker precache at build   |
-| `fetch-provider-icons.mjs`   | Fetches provider logos → generated icon registry   |
-| `send-test-push.mjs`         | Local push tester: `node scripts/send-test-push.mjs <userId> [--bill <billId>]` |
-| `sync-brand.mjs`             | Syncs brand assets                                 |
-| `release-tag-sync.mjs`       | Keeps release tags in sync                         |
+| Script                     | Purpose                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `generate-sw-precache.mjs` | Regenerates the service worker precache at build                                |
+| `fetch-provider-icons.mjs` | Fetches provider logos → generated icon registry                                |
+| `generate-vapid-keys.mjs`  | Generates/rotates VAPID keys → `.env.local` + Supabase secrets                  |
+| `send-test-push.mjs`       | Local push tester: `node scripts/send-test-push.mjs <userId> [--bill <billId>]` |
+| `sync-brand.mjs`           | Syncs brand assets                                                              |
+| `release-tag-sync.mjs`     | Keeps release tags in sync                                                      |
 
 ## Project structure
 
