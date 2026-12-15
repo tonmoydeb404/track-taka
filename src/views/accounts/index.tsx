@@ -373,7 +373,10 @@ export function AccountsPage() {
       <AccountDialog
         key={`account-dialog-${createDialog.session}-${editDialog.session}-${editingAccount?.id ?? "new"}`}
         open={createDialog.isOpen || editDialog.isOpen}
-        editing={editingAccount}
+        // editDialog.value lingers through the close for the exit animation,
+        // so editingAccount stays set — but the create flow must mount with
+        // no account, or it prefills (and would update!) the last edited one.
+        editing={createDialog.isOpen ? null : editingAccount}
         onOpenChange={(open) => {
           if (!open) {
             if (createDialog.isOpen) createDialog.close()

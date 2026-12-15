@@ -200,8 +200,11 @@ export function QuickEntrySheet() {
       </ResponsiveDialog>
 
       {/* Sibling of the quick-entry sheet, not inside it: the transaction
-          form opens this when the device has no account to record on. */}
+          form opens this when the device has no account to record on. The
+          key remounts it per open so a half-filled form never survives a
+          close without saving. */}
       <AccountDialog
+        key={String(addingAccount)}
         open={addingAccount}
         editing={null}
         onOpenChange={setAddingAccount}
