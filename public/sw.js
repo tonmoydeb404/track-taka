@@ -39,8 +39,8 @@ const KNOWN_CACHES = [SHELL_CACHE, STATIC_CACHE, RUNTIME_CACHE]
 const FALLBACK_PAGES = ["/", "/dashboard"]
 
 /** Public assets every install needs: the offline fallback, the manifest,
- * the icons, and the provider logo sprite (every account logo renders from
- * one cell of it — the whole logo feature works offline). */
+ * the icons, and the provider logos (one normalized file per brand in
+ * /accounts — the whole logo feature works offline). */
 const PUBLIC_PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -50,7 +50,20 @@ const PUBLIC_PRECACHE = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
-  "/accounts/logos-sprite.png",
+  "/accounts/bkash.png",
+  "/accounts/nagad.png",
+  "/accounts/upay.png",
+  "/accounts/rocket.png",
+  "/accounts/dutch-bangla-bank.png",
+  "/accounts/brac-bank.png",
+  "/accounts/eastern-bank.png",
+  "/accounts/islami-bank.png",
+  "/accounts/sonali-bank.png",
+  "/accounts/bank-asia.png",
+  "/accounts/pubali-bank.png",
+  "/accounts/nrb-commercial-bank.png",
+  "/accounts/janata-bank.png",
+  "/accounts/visa.png",
 ]
 
 const PRECACHE_MANIFEST_URL = "/sw-precache.json"

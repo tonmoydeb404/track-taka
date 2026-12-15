@@ -61,7 +61,8 @@ export function AccountsFragment() {
                   type={a.type}
                   color={a.color}
                   size={12}
-                  className="h-6 w-6 rounded-full"
+                  boxSize={24}
+                  className="rounded-full"
                 />
               </span>
               <span className="opacity-80">{a.name}</span>

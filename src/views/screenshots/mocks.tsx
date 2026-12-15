@@ -181,7 +181,8 @@ export function MockBalance({ className }: { className?: string }) {
                 type={a.type}
                 color={a.color}
                 size={13}
-                className="h-7 w-7 rounded-full"
+                boxSize={28}
+                className="rounded-full"
               />
             </span>
             <span className="opacity-80">{a.name}</span>
@@ -434,7 +435,8 @@ export function MockQuickEntry({ className }: { className?: string }) {
               type={a.type}
               color={a.color}
               size={13}
-              className="h-7 w-7 rounded-full"
+              boxSize={28}
+              className="rounded-full"
             />
             {a.name}
           </li>

@@ -3,8 +3,8 @@ import { PROVIDERS } from "@/components/common/provider-match"
 import { LandingShell } from "@/views/landing"
 
 // Brand logos are trademarks of their respective owners; this gallery is a
-// reference of the marks bundled for account icons (sprite built from
-// design/provider-icons).
+// reference of the marks bundled for account icons (normalized from the
+// masters in design/provider-icons).
 
 const providers = [...PROVIDERS].sort((a, b) => a.label.localeCompare(b.label))
 
@@ -49,7 +49,7 @@ export function IconsPage() {
               </code>
               , add an entry in{" "}
               <code className="text-foreground/80">provider-match.ts</code>, and
-              regenerate the sprite.
+              run the normalize script.
             </p>
           </header>
 

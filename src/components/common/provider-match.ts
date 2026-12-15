@@ -1,13 +1,14 @@
 // Provider brands for account logos: metadata + name matching.
 //
-// The artwork lives in `public/accounts/<file>` — official marks, curated by
-// hand. To add a brand: drop the file there, add one entry to PROVIDERS
-// below, done. Matching is spelling-insensitive on the label, id and
-// aliases, and the logo renders purely from the account name at render
-// time — nothing is stored.
+// The artwork lives in `public/accounts/<id>.png` — official marks,
+// normalized to a uniform optical size from the masters in
+// design/provider-icons/256/ by scripts/normalize-provider-logos.mjs.
+// To add a brand: drop the master there, add one entry to PROVIDERS below
+// (and to the script's source map), run the script. Matching is
+// spelling-insensitive on the label, id and aliases, and the logo renders
+// purely from the account name at render time — nothing is stored.
 
 import type { AccountType } from "@/lib/db"
-import type { CSSProperties } from "react"
 
 export type ProviderSeed = {
   id: string
@@ -16,25 +17,9 @@ export type ProviderSeed = {
   aliases: string[]
 }
 
-/**
- * The sprite layout: one generated image (public/accounts/logos-sprite.png,
- * built by scripts/generate-provider-sprite.mjs from
- * design/provider-icons/256) holds every mark in PROVIDERS order, 256px
- * cells, five per row. One precache entry covers all logos offline.
- */
-export const SPRITE = {
-  file: "/accounts/logos-sprite.png",
-  cell: 256,
-  columns: 5,
-  width: 1280,
-  height: 768,
-} as const
-
 export type Provider = ProviderSeed & {
-  index: number
-  /** Sprite pixel offsets of this brand's cell. */
-  x: number
-  y: number
+  /** Normalised artwork in `public/` (256x256, safe space baked in). */
+  file: string
 }
 
 const SEEDS: ProviderSeed[] = [
@@ -62,11 +47,9 @@ const SEEDS: ProviderSeed[] = [
   { id: "visa", label: "Visa", aliases: [] },
 ]
 
-export const PROVIDERS: Provider[] = SEEDS.map((seed, index) => ({
+export const PROVIDERS: Provider[] = SEEDS.map((seed) => ({
   ...seed,
-  index,
-  x: (index % SPRITE.columns) * SPRITE.cell,
-  y: Math.floor(index / SPRITE.columns) * SPRITE.cell,
+  file: `/accounts/${seed.id}.png`,
 }))
 
 export type ProviderNameSuggestion = {
@@ -137,20 +120,3 @@ export function providerAccountType(provider: Provider): AccountType {
   return "mobile"
 }
 
-/**
- * CSS for rendering a provider's cell from the sprite inside a
- * `boxSize`-px square (the artwork has its own safe space — add no
- * padding). Crisp at every density: the 256px cells downscale, never up.
- */
-export function providerLogoStyle(
-  provider: Provider,
-  boxSize: number
-): CSSProperties {
-  const scale = boxSize / SPRITE.cell
-  return {
-    backgroundImage: `url(${SPRITE.file})`,
-    backgroundSize: `${SPRITE.width * scale}px ${SPRITE.height * scale}px`,
-    backgroundPosition: `-${provider.x * scale}px -${provider.y * scale}px`,
-    backgroundRepeat: "no-repeat",
-  }
-}
