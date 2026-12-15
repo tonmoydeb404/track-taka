@@ -1,29 +1,17 @@
-// Daily bill reminders: called by Supabase Cron (03:00 UTC / 09:00 BST).
-//
-// For every active bill inside its reminder window and not yet settled for
-// the current occurrence, this pushes a Web Push notification to each of the
-// user's subscribed devices. Delivery uses the standard Web Push protocol
-// with VAPID keys — no third-party push service, nothing metered per send.
+// Daily fan-out for bill reminders: called by Supabase Cron (03:00 UTC /
+// 09:00 BST). This function does NOT send pushes — sending in one invocation
+// would hit the worker's wall-clock limit at scale. Instead it computes the
+// due (bill × device) pairs and inserts one row per push into
+// `push_outbox`; the per-minute `push-drain` function delivers them.
 //
 // Secrets (supabase secrets set): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY,
 // VAPID_SUBJECT (a mailto: address). SUPABASE_URL and
 // SUPABASE_SERVICE_ROLE_KEY are provided by the platform.
-//
-// The `web-push` npm package needs Node's crypto and does not run on Deno —
-// this function uses @block65/webcrypto-webpush, built on the standard
-// Web Crypto API.
 
 import { createClient } from "jsr:@supabase/supabase-js@2"
-import {
-  buildPushPayload,
-  generateVapidHeaders,
-} from "npm:@block65/webcrypto-webpush@3"
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY")!
-const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY")!
-const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? "mailto:track-taka@app"
 
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
   auth: { persistSession: false },
@@ -34,10 +22,6 @@ function dhakaToday(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Dhaka",
   }).format(new Date())
-}
-
-function monthOf(dayKey: string): string {
-  return dayKey.slice(0, 7)
 }
 
 function daysInMonthOf(dayKey: string): number {
@@ -65,9 +49,20 @@ type BillRow = {
 
 type SubscriptionRow = {
   endpoint: string
+  secret: string
   p256dh: string
   auth: string
+}
+
+type OutboxRow = {
+  user_id: string
+  endpoint: string
   secret: string
+  p256dh: string
+  auth: string
+  payload: Record<string, unknown>
+  bill_id: string
+  period_key: string
 }
 
 Deno.serve(async () => {
@@ -89,7 +84,7 @@ Deno.serve(async () => {
 
   const { data: subs, error: subsError } = await admin
     .from("push_subscriptions")
-    .select("endpoint, p256dh, auth, secret")
+    .select("user_id, endpoint, secret, p256dh, auth")
   if (subsError) {
     return new Response(JSON.stringify({ error: subsError.message }), {
       status: 500,
@@ -102,8 +97,7 @@ Deno.serve(async () => {
     subsByUser.set(sub.user_id, list)
   }
 
-  const gone: string[] = []
-  let sent = 0
+  const outbox: OutboxRow[] = []
   let dueBills = 0
 
   for (const bill of (bills ?? []) as BillRow[]) {
@@ -111,31 +105,27 @@ Deno.serve(async () => {
     // occurrence at or after today must be inside the reminder window.
     const dueDays: number[] = bill.dueDays ?? []
     const paid: string[] = bill.paidPeriods ?? []
+    const snoozed = bill.snoozedUntil !== null && bill.snoozedUntil >= today
+    if (snoozed) continue
+
     let periodKey: string | null = null
     let daysUntil = 0
-
-    for (const dueDay of dueDays) {
+    const sorted = [...dueDays].sort((a, b) => a - b)
+    for (const dueDay of sorted) {
       const effective = Math.min(dueDay, clampedLast)
       const dayKey = `${month}-${String(effective).padStart(2, "0")}`
       const key = `${month}:${dueDay}`
       if (paid.includes(key)) continue
       const delta = diffDays(today, dayKey)
-      if (delta < 0) continue // settled check above; a clamped skip
-      // Earlier unsettled occurrence first (multi-due-day bills).
       if (delta > bill.remindDaysBefore) continue
+      // Negative delta = overdue: it stays in the window and keeps nagging.
       periodKey = key
       daysUntil = delta
       break
     }
 
-    // Nothing due this month — an end-of-month bill's window may start in
-    // the previous month's tail; the daily run catches it next month.
-    if (!periodKey) {
-      if (monthOf(today) === month) continue
-    }
-
     const subs = subsByUser.get(bill.user_id) ?? []
-    if (subs.length === 0 || !periodKey) continue
+    if (!periodKey || subs.length === 0) continue
     dueBills += 1
 
     const when =
@@ -146,56 +136,60 @@ Deno.serve(async () => {
           : `is due in ${daysUntil} day${daysUntil === 1 ? "" : "s"}`
     const taka = (bill.amount / 100).toLocaleString("en-US")
 
+    // One row per device: each carries that device's keys (for encryption)
+    // and secret, so its notification buttons act on its own authority.
     for (const sub of subs) {
-      const payload = JSON.stringify({
-        title: `${bill.name} ${when}`,
-        body: `${taka} taka — pay it now or snooze until tomorrow.`,
-        tag: `bill-${bill.id}-${periodKey}`,
-        url: `/dashboard/bills?due=${bill.id}`,
-        actions: [
-          { action: "paid", title: "Already paid" },
-          { action: "pay", title: "Pay now" },
-          { action: "later", title: "Tomorrow" },
-        ],
-        act: {
-          url: `${SUPABASE_URL}/functions/v1/bill-action`,
-          endpoint: sub.endpoint,
-          secret: sub.secret,
-          billId: bill.id,
-          periodKey,
+      outbox.push({
+        user_id: bill.user_id,
+        endpoint: sub.endpoint,
+        secret: sub.secret,
+        p256dh: sub.p256dh,
+        auth: sub.auth,
+        bill_id: bill.id,
+        period_key: periodKey,
+        payload: {
+          title: `${bill.name} ${when}`,
+          body: `${taka} taka — pay it now or snooze until tomorrow.`,
+          tag: `bill-${bill.id}-${periodKey}`,
+          url: `/dashboard/bills?due=${bill.id}`,
+          actions: [
+            { action: "paid", title: "Already paid" },
+            { action: "pay", title: "Pay now" },
+            { action: "later", title: "Tomorrow" },
+          ],
+          act: {
+            url: `${SUPABASE_URL}/functions/v1/bill-action`,
+            endpoint: sub.endpoint,
+            secret: sub.secret,
+            billId: bill.id,
+            periodKey,
+          },
         },
       })
-
-      try {
-        const vapid = await generateVapidHeaders({
-          endpoint: sub.endpoint,
-          publicKey: VAPID_PUBLIC,
-          privateKey: VAPID_PRIVATE,
-          subject: VAPID_SUBJECT,
-        })
-        const request = await buildPushPayload({
-          payload,
-          publicKey: sub.p256dh,
-          authenticationSecret: sub.auth,
-        })
-        const res = await fetch(sub.endpoint, {
-          ...request,
-          method: "POST",
-          headers: { ...request.headers, ...vapid, TTL: "604800" },
-        })
-        if (res.status === 404 || res.status === 410) gone.push(sub.endpoint)
-        else if (res.ok) sent += 1
-      } catch {
-        gone.push(sub.endpoint)
-      }
     }
   }
 
-  for (const endpoint of gone) {
-    await admin.from("push_subscriptions").delete().eq("endpoint", endpoint)
+  // Housekeeping: drops of dead devices already pruned the subscription;
+  // here we only clear delivered rows older than a week.
+  await admin
+    .from("push_outbox")
+    .delete()
+    .lt("sent_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
+
+  if (outbox.length > 0) {
+    const { error } = await admin.from("push_outbox").insert(outbox)
+    if (error) {
+      return new Response(JSON.stringify({ error: error.message }), {
+        status: 500,
+      })
+    }
   }
 
-  return new Response(JSON.stringify({ dueBills, sent, pruned: gone.length }), {
+  return new Response(JSON.stringify({ dueBills, queued: outbox.length }), {
     headers: { "content-type": "application/json" },
   })
 })
+
+function monthOf(dayKey: string): string {
+  return dayKey.slice(0, 7)
+}

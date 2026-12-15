@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { BellOff, BellRing, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { getSupabaseClient } from "@/lib/auth/client"
 import {
   disablePush,
   enablePush,
@@ -36,6 +37,17 @@ export function RemindersCard({ className }: { className?: string }) {
   const [permission, setPermission] = useState<
     NotificationPermission | "unsupported"
   >("default")
+  const [deviceCount, setDeviceCount] = useState<number | null>(null)
+
+  /** Each device keeps its own row, so phones and desktops both ping. */
+  const refreshDeviceCount = async (cancelled = false) => {
+    const client = getSupabaseClient()
+    if (!client) return
+    const { count } = await client
+      .from("push_subscriptions")
+      .select("*", { count: "exact", head: true })
+    if (!cancelled) setDeviceCount(count ?? null)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -57,6 +69,7 @@ export function RemindersCard({ className }: { className?: string }) {
       const sub = await getPushSubscription()
       if (cancelled) return
       setPhase(sub ? { kind: "on" } : { kind: "off" })
+      await refreshDeviceCount(cancelled)
     }
     void load()
     return () => {
@@ -70,6 +83,7 @@ export function RemindersCard({ className }: { className?: string }) {
       await enablePush()
       setPhase({ kind: "on" })
       setPermission("granted")
+      await refreshDeviceCount()
     } catch {
       setPhase({ kind: "off" })
     }
@@ -81,6 +95,7 @@ export function RemindersCard({ className }: { className?: string }) {
       await disablePush()
       setPhase({ kind: "off" })
       setPermission("default")
+      setDeviceCount((n) => (n === null ? null : Math.max(0, n - 1)))
     } catch {
       setPhase({ kind: "on" })
     }
@@ -142,6 +157,9 @@ export function RemindersCard({ className }: { className?: string }) {
       {phase.kind === "on" ? (
         <p className="mt-3 rounded-lg bg-income/10 px-3 py-2.5 text-sm text-foreground">
           Reminders are on for this device.
+          {deviceCount !== null && deviceCount > 1
+            ? ` ${deviceCount} devices receive reminders — enable on any other device to add it.`
+            : " Enable on your other devices to remind them too."}
         </p>
       ) : null}
     </section>
