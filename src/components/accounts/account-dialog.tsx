@@ -33,11 +33,13 @@ import { useAccountActions } from "@/hooks"
 import { cn } from "@/lib/utils"
 
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, PRESET_COLORS } from "@/lib/domain"
+import { PROVIDER_ICONS } from "@/components/common/provider-icons.generated"
 
 interface AccountFormState {
   name: string
   type: AccountType
   color: string
+  icon: string | null
   openingBalance: string
 }
 
@@ -45,6 +47,7 @@ const EMPTY_ACCOUNT_FORM: AccountFormState = {
   name: "",
   type: "cash",
   color: PRESET_COLORS[0],
+  icon: null,
   openingBalance: "0",
 }
 
@@ -70,6 +73,7 @@ export function AccountDialog({
           name: editing.name,
           type: editing.type,
           color: editing.color,
+          icon: editing.icon,
           openingBalance: String(paisaToTaka(editing.openingBalance)),
         }
       : EMPTY_ACCOUNT_FORM
@@ -98,6 +102,7 @@ export function AccountDialog({
         name,
         type: form.type,
         color: form.color,
+        icon: form.icon,
         openingBalance,
       }
       if (editing) {
@@ -176,6 +181,61 @@ export function AccountDialog({
                 spending or income, and stays out of your total balance.
               </p>
             ) : null}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Logo</Label>
+            <div
+              className="grid max-h-40 grid-cols-6 gap-1.5 overflow-y-auto rounded-xl border bg-card p-2 sm:grid-cols-8"
+              role="radiogroup"
+              aria-label="Provider logo"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={form.icon === null}
+                aria-label="No logo — generic icon"
+                onClick={() => setForm((f) => ({ ...f, icon: null }))}
+                className={cn(
+                  "flex min-h-11 items-center justify-center rounded-lg border text-xs font-medium transition-colors select-none active:scale-95",
+                  form.icon === null
+                    ? "border-primary bg-accent ring-1 ring-primary"
+                    : "border-border hover:bg-accent"
+                )}
+              >
+                None
+              </button>
+              {Object.values(PROVIDER_ICONS).map((provider) => {
+                const on = form.icon === provider.id
+                return (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={`${provider.label} logo`}
+                    title={provider.label}
+                    onClick={() =>
+                      setForm((f) => ({ ...f, icon: provider.id }))
+                    }
+                    className={cn(
+                      "flex min-h-11 touch-manipulation items-center justify-center rounded-lg border p-1.5 transition-colors select-none active:scale-95",
+                      on
+                        ? "border-primary bg-accent ring-1 ring-primary"
+                        : "border-border hover:bg-accent"
+                    )}
+                  >
+                    <span className="flex h-7 w-full items-center justify-center">
+                      <provider.Component />
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Optional — a provider mark instead of the generic icon. Missing a
+              brand? It can be added to the icon list.
+            </p>
           </div>
 
           <div className="flex flex-col gap-1.5">

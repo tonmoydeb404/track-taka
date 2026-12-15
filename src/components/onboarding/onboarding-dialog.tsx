@@ -121,6 +121,7 @@ export function OnboardingDialog() {
           name,
           type: account.type,
           color: PRESET_COLORS[0],
+          icon: null,
           openingBalance,
         })
         accountCreated.current = true

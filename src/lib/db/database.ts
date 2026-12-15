@@ -77,6 +77,11 @@ async function create(): Promise<AppDatabase> {
         // v0 → v1: "person" is a new enum value, so existing docs carry over
         // unchanged; the bump only lets the new schema open the old storage.
         1: (doc: AccountDoc): AccountDoc => doc,
+        // v1 → v2: accounts had no provider logo yet.
+        2: (doc: Omit<AccountDoc, "icon">): AccountDoc => ({
+          ...doc,
+          icon: null,
+        }),
       },
     },
     transactions: {

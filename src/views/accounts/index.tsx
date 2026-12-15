@@ -91,7 +91,12 @@ function AccountListItem({
         aria-label={`${account.name}, ${ACCOUNT_TYPE_LABELS[account.type]}, balance ${formatBalance(balance)}. View history`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-3 sm:w-full sm:flex-none">
-          <AccountIcon type={account.type} color={account.color} size={18} />
+          <AccountIcon
+            type={account.type}
+            icon={account.icon}
+            color={account.color}
+            size={18}
+          />
           <span className="min-w-0">
             <span className="block truncate text-base font-medium">
               {account.name}

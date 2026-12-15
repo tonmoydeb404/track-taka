@@ -71,6 +71,7 @@ export function AccountPicker({
               >
                 <AccountIcon
                   type={account.type}
+                  icon={account.icon}
                   color={account.color}
                   size={14}
                   className="h-7 w-7"

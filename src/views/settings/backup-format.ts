@@ -68,6 +68,7 @@ export function parseBackup(raw: unknown): ParsedBackup {
           a.type as string
         ) &&
         isStr(a.color) &&
+        (a.icon === null || a.icon === undefined || isStr(a.icon)) &&
         isInt(a.openingBalance) &&
         typeof a.archived === "boolean" &&
         isStr(a.createdAt) &&
@@ -130,7 +131,10 @@ export function parseBackup(raw: unknown): ParsedBackup {
   )
 
   return {
-    accounts: accounts as unknown as AccountDoc[],
+    accounts: accounts.map((a) => ({
+      ...a,
+      icon: typeof a.icon === "string" ? a.icon : null,
+    })) as unknown as AccountDoc[],
     transactions: transactions.map((t) => ({
       ...t,
       feeForId: typeof t.feeForId === "string" ? t.feeForId : null,

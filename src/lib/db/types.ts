@@ -12,6 +12,8 @@ export type AccountDoc = {
   name: string
   type: AccountType
   color: string
+  /** Provider logo id (see PROVIDER_ICONS); null = the generic type icon. */
+  icon: string | null
   /** Integer paisa. */
   openingBalance: number
   archived: boolean

@@ -31,6 +31,17 @@ function withoutSyncColumns(doc: AnyDoc): AnyDoc {
 }
 
 /**
+ * Accounts pulled from rows written before the icon column existed lack the
+ * field entirely; default it so the pull validates against the schema even
+ * while the SQL migration is pending.
+ */
+function withoutAccountSyncColumns(doc: AnyDoc): AnyDoc {
+  const clone = withoutSyncColumns(doc)
+  if (clone.icon === undefined) clone.icon = null
+  return clone
+}
+
+/**
  * Budgets additionally carry the trigger-derived composite id, and rows
  * written before the plan migration still use the old `month` column name;
  * both are stripped/translated so pulls validate against the local schema.
@@ -108,7 +119,8 @@ export function startSync(client: SupabaseClient): Promise<void> {
         tableName: "accounts",
         pull: {
           batchSize: 100,
-          modifier: (doc) => withoutSyncColumns(doc) as WithDeleted<AccountDoc>,
+          modifier: (doc) =>
+            withoutAccountSyncColumns(doc) as WithDeleted<AccountDoc>,
         },
         push: { batchSize: 20 },
         live: true,

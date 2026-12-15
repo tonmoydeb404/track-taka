@@ -44,6 +44,7 @@ export function AccountsTab() {
               <div className="flex items-center gap-3">
                 <AccountIcon
                   type={account.type}
+                  icon={account.icon}
                   color={account.color}
                   className="size-10"
                   size={18}
@@ -119,6 +120,7 @@ export function AccountsTab() {
               >
                 <AccountIcon
                   type={account.type}
+                  icon={account.icon}
                   color={account.color}
                   className="size-10"
                   size={18}

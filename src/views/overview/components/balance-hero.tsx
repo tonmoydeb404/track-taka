@@ -75,6 +75,7 @@ export function BalanceHero({
                 <span className="rounded-full bg-card">
                   <AccountIcon
                     type={a.type}
+                    icon={a.icon}
                     color={a.color}
                     size={13}
                     className="size-7 rounded-full"
