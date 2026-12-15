@@ -54,6 +54,9 @@ create table if not exists public.bills (
   primary key (user_id, id)
 );
 
+-- drop-if-exists keeps the re-run safe: the earlier partial run already
+-- created this trigger before halting at the cron section.
+drop trigger if exists bills_set_modified on public.bills;
 create trigger bills_set_modified
   before insert or update on public.bills
   for each row execute function public.set_row_modified();
