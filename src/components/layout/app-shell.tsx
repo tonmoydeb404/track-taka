@@ -14,6 +14,7 @@ import { QuickEntrySheet } from "@/components/quick-entry"
 import { useMounted } from "@/hooks"
 import { useDatabaseState } from "@/lib/db"
 import { Button } from "@/components/ui/button"
+import { BillDueSheet } from "@/components/bills"
 import { TransactionDetailSheet } from "@/components/transactions"
 import { VoiceCaptureDialog } from "@/components/quick-entry"
 import { OnboardingDialog } from "@/components/onboarding"
@@ -53,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <QuickEntrySheet />
         <VoiceCaptureDialog />
         <TransactionDetailSheet />
+        <BillDueSheet />
         <OnboardingDialog />
         <SyncMergeDialog />
       </div>

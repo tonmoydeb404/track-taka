@@ -2,6 +2,7 @@ import type { RxJsonSchema } from "rxdb/plugins/core"
 
 import type {
   AccountDoc,
+  BillDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -133,6 +134,50 @@ export const noteSchema: RxJsonSchema<NoteDoc> = {
   },
   required: ["id", "note", "amount", "createdAt", "updatedAt"],
   indexes: ["createdAt"],
+}
+
+export const billSchema: RxJsonSchema<BillDoc> = {
+  title: "bill",
+  version: 0,
+  primaryKey: "id",
+  type: "object",
+  properties: {
+    id: ID,
+    name: { type: "string", maxLength: 60 },
+    amount: PAISA,
+    categoryId: { type: "string", maxLength: 32 },
+    accountId: ID,
+    dueDays: {
+      type: "array",
+      items: { type: "integer", minimum: 1, maximum: 31 },
+      maxItems: 10,
+    },
+    remindDaysBefore: { type: "integer", minimum: 0, maximum: 14 },
+    active: { type: "boolean" },
+    paidPeriods: {
+      type: "array",
+      items: { type: "string", maxLength: 12 },
+      maxItems: 120,
+    },
+    snoozedUntil: { type: ["string", "null"], maxLength: 10 },
+    createdAt: ISO,
+    updatedAt: ISO,
+  },
+  required: [
+    "id",
+    "name",
+    "amount",
+    "categoryId",
+    "accountId",
+    "dueDays",
+    "remindDaysBefore",
+    "active",
+    "paidPeriods",
+    "snoozedUntil",
+    "createdAt",
+    "updatedAt",
+  ],
+  indexes: ["updatedAt"],
 }
 
 export const settingsSchema: RxJsonSchema<SettingsDoc> = {

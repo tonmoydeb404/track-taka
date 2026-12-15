@@ -2,6 +2,7 @@ export type View =
   | "overview"
   | "transactions"
   | "budgets"
+  | "bills"
   | "analytics"
   | "accounts"
   | "notes"
@@ -12,6 +13,7 @@ export const ROUTES: Record<View, string> = {
   overview: "/dashboard",
   transactions: "/dashboard/transactions",
   budgets: "/dashboard/budgets",
+  bills: "/dashboard/bills",
   analytics: "/dashboard/analytics",
   accounts: "/dashboard/accounts",
   notes: "/dashboard/notes",

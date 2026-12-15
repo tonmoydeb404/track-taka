@@ -6,6 +6,7 @@ import { CalendarIcon, ClockIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { AccountDialog } from "@/components/accounts"
+import { fireConfetti } from "@/components/common/confetti"
 import { NoteSuggestions } from "@/components/common/note-suggestions"
 import { AccountPicker } from "@/components/quick-entry/account-picker"
 import { OperatorKeys } from "@/components/common/operator-keys"
@@ -32,6 +33,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   useAccounts,
+  useBillActions,
   useFeeForTransaction,
   useIsMobile,
   useNoteActions,
@@ -43,12 +45,15 @@ import {
 import {
   useRxQuery,
   type AccountDoc,
+  type BillDoc,
   type NoteDoc,
   type TransactionDoc,
   type TransactionType,
 } from "@/lib/db"
 import {
+  billStatus,
   categoriesFor,
+  dayKey,
   formatDate,
   formatMoney,
   formatTime,
@@ -117,7 +122,9 @@ function initialFormState(
   /** A khata row the new transaction starts from. */
   prefill: NoteDoc | null,
   /** The charge linked to `tx`, when editing a transfer that has one. */
-  fee: TransactionDoc | null
+  fee: TransactionDoc | null,
+  /** A recurring bill being paid — the entry starts from its defaults. */
+  bill: BillDoc | null
 ) {
   if (tx) {
     return {
@@ -129,6 +136,19 @@ function initialFormState(
       fee: fee ? String(paisaToTaka(fee.amount)) : "",
       description: tx.description,
       date: new Date(tx.date),
+    }
+  }
+
+  if (bill) {
+    return {
+      type: "expense" as TransactionType,
+      amount: String(paisaToTaka(bill.amount)),
+      categoryId: bill.categoryId,
+      accountId: bill.accountId,
+      toAccountId: null,
+      fee: "",
+      description: bill.name,
+      date: new Date(),
     }
   }
 
@@ -231,10 +251,18 @@ function QuickEntryForm({
   fromNoteId,
   onCreateAccount,
 }: QuickEntryFormProps) {
+  const entry = useQuickEntryParams()
   const accountsQuery = useAccounts()
   const { transaction, isLoading: txLoading } = useTransaction(editingTxId)
   const { fee: existingFee, isLoading: feeLoading } = useFeeForTransaction(
     transaction?.type === "transfer" ? transaction.id : null
+  )
+  const billId = entry.billId
+  const billQuery = useRxQuery<BillDoc>(
+    useCallback(
+      (db) => (billId ? db.bills.findOne(billId) : null),
+      [billId]
+    )
   )
   const prefillQuery = useRxQuery<NoteDoc>(
     useCallback(
@@ -247,6 +275,7 @@ function QuickEntryForm({
     accountsQuery.isLoading ||
     txLoading ||
     feeLoading ||
+    (billId !== null && billQuery.isLoading) ||
     (fromNoteId !== null && prefillQuery.isLoading)
   ) {
     return (
@@ -290,6 +319,7 @@ function QuickEntryForm({
       prefill={prefillQuery.data[0] ?? null}
       fromNoteId={fromNoteId}
       existingFee={existingFee}
+      bill={billId ? (billQuery.data[0] ?? null) : null}
     />
   )
 }
@@ -302,6 +332,8 @@ interface QuickEntryFieldsProps {
   fromNoteId: string | null
   /** The charge linked to `editingTx`, when editing a transfer with one. */
   existingFee: TransactionDoc | null
+  /** A recurring bill being paid — settles on save, confetti on success. */
+  bill: BillDoc | null
 }
 
 function QuickEntryFields({
@@ -311,16 +343,25 @@ function QuickEntryFields({
   prefill,
   fromNoteId,
   existingFee,
+  bill,
 }: QuickEntryFieldsProps) {
   const entry = useQuickEntryParams()
   const { create, update, remove, setTransferFee, restore } =
     useTransactionActions()
+  const { settle, unsettle } = useBillActions()
   const { remove: removeNote } = useNoteActions()
   const isMobile = useIsMobile()
   const editing = Boolean(editingTx)
 
   const initial = React.useState(() =>
-    initialFormState(initialType, editingTx, accounts, prefill, existingFee)
+    initialFormState(
+      initialType,
+      editingTx,
+      accounts,
+      prefill,
+      existingFee,
+      bill
+    )
   )[0]
 
   const [type, setType] = React.useState<TransactionType>(initial.type)
@@ -504,12 +545,50 @@ function QuickEntryFields({
           chargeLabel(tx, accounts)
         )
       }
+      // Paying a recurring bill: mark this period settled and celebrate.
+      let settledPeriod: { month: string; dueDay: number } | null = null
+      if (bill) {
+        const status = billStatus(bill, dayKey(new Date()))
+        if (status.next) {
+          settledPeriod = {
+            month: status.next.month,
+            dueDay: status.next.dueDay,
+          }
+          await settle(bill.id, settledPeriod.month, settledPeriod.dueDay)
+        }
+      }
       // The khata row was handed over — clear it off the sheet. If this
       // fails, the row simply stays and can be recorded again.
       if (fromNoteId) {
         void removeNote(fromNoteId).catch(() => {})
       }
       entry.close()
+      if (bill) {
+        fireConfetti()
+        toast(`${bill.name} paid — ${formatMoney(amountValue)}`, {
+          action: {
+            label: "Undo",
+            onClick: async () => {
+              try {
+                // The charge goes first so the link never dangles.
+                if (createdFee) await remove(createdFee.id)
+                await remove(tx.id)
+                if (bill && settledPeriod) {
+                  await unsettle(
+                    bill.id,
+                    settledPeriod.month,
+                    settledPeriod.dueDay
+                  )
+                }
+                toast("Transaction removed")
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not undo")
+              }
+            },
+          },
+        })
+        return
+      }
       toast(savedToastLabel(type, amountValue, description.trim()), {
         action: {
           label: "Undo",

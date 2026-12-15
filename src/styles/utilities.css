@@ -95,7 +95,8 @@
       "hero hero hero month month"
       "actions actions actions month month"
       "trend trend trend recent recent"
-      "cats cats cats budgets budgets";
+      "cats cats cats budgets budgets"
+      "bills bills bills bills bills";
   }
   .ov-hero {
     grid-area: hero;
@@ -117,6 +118,9 @@
   }
   .ov-budgets {
     grid-area: budgets;
+  }
+  .ov-bills {
+    grid-area: bills;
   }
 }
 

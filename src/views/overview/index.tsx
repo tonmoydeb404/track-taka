@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import {
   useAccountBalances,
   useAccounts,
+  useBillStatuses,
   useBudgetProgress,
   useDateRange,
   useTransactions,
@@ -17,12 +18,14 @@ import {
 import {
   categoryTotals,
   dailyExpenseRange,
+  dayKey,
   isPersonAccount,
   periodTotals,
 } from "@/lib/domain"
 import { ROUTES } from "@/lib/routes"
 
 import { BalanceHero } from "./components/balance-hero"
+import { BillsSnapshot } from "./components/bills-snapshot"
 import { BudgetSnapshot } from "./components/budget-snapshot"
 import { CategoryBreakdown } from "./components/category-breakdown"
 import { MonthSummary } from "./components/month-summary"
@@ -43,6 +46,7 @@ export function OverviewPage() {
   const { month } = range
   const { statuses, total: totalBudget } = useBudgetProgress(month)
   const [now] = useState(() => new Date())
+  const { statuses: billStatuses } = useBillStatuses(dayKey(now))
 
   const accounts = accountsQuery.data
   const transactions = txQuery.data
@@ -80,6 +84,10 @@ export function OverviewPage() {
     [monthTxs]
   )
   const budgetRows = useMemo(() => statuses.slice(0, 3), [statuses])
+  const billRows = useMemo(
+    () => billStatuses.filter((e) => !e.status.settled).slice(0, 3),
+    [billStatuses]
+  )
 
   const isLoading = accountsQuery.isLoading || txQuery.isLoading
   const noAccounts = !isLoading && accounts.length === 0
@@ -135,6 +143,8 @@ export function OverviewPage() {
             month={month}
             rows={budgetRows}
           />
+
+          <BillsSnapshot className="ov-bills" rows={billRows} />
 
           <CategoryBreakdown
             className="ov-cats"

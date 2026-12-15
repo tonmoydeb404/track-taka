@@ -11,6 +11,7 @@ import { RxDBMigrationSchemaPlugin } from "rxdb/plugins/migration-schema"
 import { lastWriteWins } from "./conflict"
 import {
   accountSchema,
+  billSchema,
   budgetSchema,
   noteSchema,
   settingsSchema,
@@ -20,6 +21,7 @@ import {
   DEFAULT_SETTINGS,
   SETTINGS_ID,
   type AccountDoc,
+  type BillDoc,
   type BudgetDoc,
   type NoteDoc,
   type SettingsDoc,
@@ -30,6 +32,7 @@ export type AppCollections = {
   accounts: RxCollection<AccountDoc>
   transactions: RxCollection<TransactionDoc>
   budgets: RxCollection<BudgetDoc>
+  bills: RxCollection<BillDoc>
   notes: RxCollection<NoteDoc>
   settings: RxCollection<SettingsDoc>
 }
@@ -110,6 +113,7 @@ async function create(): Promise<AppDatabase> {
       },
     },
     notes: { schema: noteSchema, conflictHandler: lastWriteWins<NoteDoc>() },
+    bills: { schema: billSchema, conflictHandler: lastWriteWins<BillDoc>() },
     settings: {
       schema: settingsSchema,
       conflictHandler: lastWriteWins<SettingsDoc>(),

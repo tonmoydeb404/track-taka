@@ -1,5 +1,6 @@
 export { AccountsProvider, useAccountLookup } from "./accounts-context"
 export { useAccountBalances, useAccounts } from "./use-accounts"
+export { useBillStatuses, useBills } from "./use-bills"
 export { useBudgetProgress, useBudgets } from "./use-budgets"
 export { useNoteActions, useNotes, type NoteDraft } from "./use-notes"
 export { useSettings } from "./use-settings"

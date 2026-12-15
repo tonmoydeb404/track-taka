@@ -21,6 +21,31 @@ export type AccountDoc = {
   updatedAt: string
 }
 
+/**
+ * A recurring payment (the TV bill, the rent). Monthly on one or more days;
+ * reminders arrive daily from `remindDaysBefore` days out until the period
+ * is settled or snoozed.
+ */
+export type BillDoc = {
+  id: string
+  name: string
+  /** Integer paisa, the usual amount the transaction is prefilled with. */
+  amount: number
+  categoryId: string
+  accountId: string
+  /** Days of the month it falls due (1–31, clamped to short months). */
+  dueDays: number[]
+  /** Remind daily starting this many days before each due day. */
+  remindDaysBefore: number
+  active: boolean
+  /** Settled period keys ('YYYY-MM:DD'), newest last, pruned over time. */
+  paidPeriods: string[]
+  /** Day key ('YYYY-MM-DD') reminders resume after; null = not snoozed. */
+  snoozedUntil: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export type TransactionDoc = {
   id: string
   type: TransactionType

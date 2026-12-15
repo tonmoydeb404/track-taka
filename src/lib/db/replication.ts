@@ -9,6 +9,7 @@ import {
 import { getDatabase } from "./database"
 import type {
   AccountDoc,
+  BillDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -155,6 +156,19 @@ export function startSync(client: SupabaseClient): Promise<void> {
         retryTime: 5_000,
       }),
       replicateSupabase({
+        replicationIdentifier: "supabase-bills@v1",
+        collection: db.bills,
+        client,
+        tableName: "bills",
+        pull: {
+          batchSize: 100,
+          modifier: (doc) => withoutSyncColumns(doc) as WithDeleted<BillDoc>,
+        },
+        push: { batchSize: 20 },
+        live: true,
+        retryTime: 5_000,
+      }),
+      replicateSupabase({
         replicationIdentifier: "supabase-notes@v1",
         collection: db.notes,
         client,
@@ -227,6 +241,7 @@ export type LocalDataCounts = {
   accounts: number
   transactions: number
   budgets: number
+  bills: number
   notes: number
   total: number
 }
@@ -239,19 +254,23 @@ export type LocalDataCounts = {
  */
 export async function getLocalDataCounts(): Promise<LocalDataCounts> {
   const db = await getDatabase()
-  const [accounts, transactions, budgets, notes] = await Promise.all([
+  const [accounts, transactions, budgets, bills, notes] = await Promise.all([
     db.accounts.find().exec(),
     db.transactions.find().exec(),
     db.budgets.find().exec(),
+    db.bills.find().exec(),
     db.notes.find().exec(),
   ])
-  return {
+  const counts = {
     accounts: accounts.length,
     transactions: transactions.length,
     budgets: budgets.length,
+    bills: bills.length,
     notes: notes.length,
-    total:
-      accounts.length + transactions.length + budgets.length + notes.length,
+  }
+  return {
+    ...counts,
+    total: Object.values(counts).reduce((sum, n) => sum + n, 0),
   }
 }
 

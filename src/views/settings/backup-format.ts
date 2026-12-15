@@ -1,5 +1,6 @@
 import type {
   AccountDoc,
+  BillDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -16,6 +17,7 @@ export type BackupFile = {
   accounts: AccountDoc[]
   transactions: TransactionDoc[]
   budgets: BudgetDoc[]
+  bills?: BillDoc[]
   /** Khata paper rows. Optional: backups made before the khata lack them. */
   notes?: NoteDoc[]
   settings: SettingsDoc[]
@@ -24,7 +26,7 @@ export type BackupFile = {
 export type ParsedBackup = Pick<
   BackupFile,
   "accounts" | "transactions" | "budgets"
-> & { notes: NoteDoc[] }
+> & { bills: BillDoc[]; notes: NoteDoc[] }
 
 type Row = Record<string, unknown>
 
@@ -130,6 +132,35 @@ export function parseBackup(raw: unknown): ParsedBackup {
     )
   )
 
+  // Bills arrived after the khata: older backups simply lack them.
+  const bills = raw.bills === undefined ? [] : list(raw, "bills")
+  bills.forEach((b, i) =>
+    check(
+      isStr(b.id) &&
+        isStr(b.name) &&
+        isInt(b.amount) &&
+        (b.amount as number) > 0 &&
+        isStr(b.categoryId) &&
+        isStr(b.accountId) &&
+        Array.isArray(b.dueDays) &&
+        (b.dueDays as unknown[]).every(
+          (d) => isInt(d) && (d as number) >= 1 && (d as number) <= 31
+        ) &&
+        (b.dueDays as unknown[]).length > 0 &&
+        isInt(b.remindDaysBefore) &&
+        typeof b.active === "boolean" &&
+        Array.isArray(b.paidPeriods) &&
+        (b.paidPeriods as unknown[]).every(isStr) &&
+        (b.snoozedUntil === null ||
+          b.snoozedUntil === undefined ||
+          isStr(b.snoozedUntil)) &&
+        isStr(b.createdAt) &&
+        isStr(b.updatedAt),
+      "bills",
+      i
+    )
+  )
+
   return {
     accounts: accounts.map((a) => ({
       ...a,
@@ -150,6 +181,10 @@ export function parseBackup(raw: unknown): ParsedBackup {
         id: `${b.categoryId}|${effectiveFrom}`,
       }
     }) as unknown as BudgetDoc[],
+    bills: bills.map((b) => ({
+      ...b,
+      snoozedUntil: typeof b.snoozedUntil === "string" ? b.snoozedUntil : null,
+    })) as unknown as BillDoc[],
     notes: notes as unknown as NoteDoc[],
   }
 }

@@ -1,4 +1,5 @@
 export * from "./accounts"
+export * from "./bills"
 export * from "./calc"
 export * from "./categories"
 export * from "./dates"

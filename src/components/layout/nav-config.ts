@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  BellRing,
   ChartColumn,
   House,
   NotebookPen,
@@ -24,6 +25,7 @@ const TRANSACTIONS: NavItem = {
 }
 const NOTE: NavItem = { view: "notes", label: "Khata", icon: NotebookPen }
 const BUDGETS: NavItem = { view: "budgets", label: "Budgets", icon: PiggyBank }
+const BILLS: NavItem = { view: "bills", label: "Bills", icon: BellRing }
 const ANALYTICS: NavItem = {
   view: "analytics",
   label: "Analytics",
@@ -39,14 +41,15 @@ export const SETTINGS: NavItem = {
 /** Desktop rail: daily use first, then upkeep. Settings is pinned separately. */
 export const NAV_GROUPS: NavItem[][] = [
   [OVERVIEW, TRANSACTIONS, NOTE, BUDGETS, ANALYTICS],
-  [ACCOUNTS],
+  [ACCOUNTS, BILLS],
 ]
 
-/** Mobile bottom bar: the three screens used every day. */
+/** Mobile bottom bar: the screens used every day. */
 export const MOBILE_TABS: NavItem[] = [
   { ...OVERVIEW, label: "Home" },
   TRANSACTIONS,
   BUDGETS,
+  BILLS,
 ]
 
 /** Everything else lives behind "More" on mobile. */
