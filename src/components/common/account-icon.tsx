@@ -42,6 +42,9 @@ interface AccountIconProps {
  * the generic type glyph otherwise. The logo renders from a cell of the
  * provider sprite — no padding (safe space is baked into the artwork) — and
  * is purely derived from the name at render time. Nothing is stored.
+ *
+ * Provider logos sit on white in every theme: the marks are drawn for a
+ * light backing (dark navy and green emblems vanish on dark cards).
  */
 export function AccountIcon({
   type,
@@ -62,6 +65,7 @@ export function AccountIcon({
         )}
         style={{
           ...providerLogoStyle(provider, boxSize),
+          backgroundColor: "#ffffff",
           width: boxSize,
           height: boxSize,
           borderColor: color ? `${color}30` : undefined,

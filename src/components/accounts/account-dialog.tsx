@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { AccountIcon } from "@/components/common/account-icon"
 import { ExpressionHint } from "@/components/common/expression-hint"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -29,10 +30,15 @@ import {
   parseMoneyInput,
   sanitizeMoneyExpression,
 } from "@/lib/domain"
+import { cn } from "@/lib/utils"
 import { useAccountActions } from "@/hooks"
 
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, PRESET_COLORS } from "@/lib/domain"
-import { providerNameSuggestions } from "@/components/common/provider-match"
+import {
+  matchProviderName,
+  providerAccountType,
+  providerNameSuggestions,
+} from "@/components/common/provider-match"
 import { NoteSuggestions } from "@/components/common/note-suggestions"
 
 interface AccountFormState {
@@ -82,6 +88,10 @@ export function AccountDialog({
 
   const isPerson = form.type === "person"
 
+  // An exact provider match supplies the official logo and replaces the
+  // colour picker — the mark's own colours take over from a chosen tint.
+  const provider = matchProviderName(form.name)
+
   // Name suggestions from the provider registry: typing "bka" offers
   // "bKash", accepting it names the account canonically and attaches the
   // logo. Typing the full name (or alias) attaches the logo silently.
@@ -91,9 +101,22 @@ export function AccountDialog({
   const nameSuggestions =
     nameFocused && !nameDismissed ? providerNameSuggestions(form.name) : []
 
-  const changeName = (value: string) => {
-    setForm((f) => ({ ...f, name: value }))
+  // A name that exactly matches a provider (typed fully or picked from the
+  // suggestions) snaps the type along — bKash is mobile money, BRAC Bank is
+  // a bank. Only name changes apply it, so a manual type choice sticks
+  // until the name matches something else.
+  const applyName = (value: string) => {
+    const provider = matchProviderName(value)
+    setForm((f) => ({
+      ...f,
+      name: value,
+      type: provider ? providerAccountType(provider) : f.type,
+    }))
     setNameHighlighted(0)
+  }
+
+  const changeName = (value: string) => {
+    applyName(value)
     if (nameDismissed) setNameDismissed(false)
   }
 
@@ -182,7 +205,7 @@ export function AccountDialog({
                       Math.min(nameHighlighted, nameSuggestions.length - 1)
                     ]
                   if (picked) {
-                    setForm((f) => ({ ...f, name: picked.text }))
+                    applyName(picked.text)
                     setNameDismissed(true)
                   }
                 } else if (e.key === "Escape") {
@@ -201,7 +224,7 @@ export function AccountDialog({
                 suggestions={nameSuggestions}
                 highlightedIndex={nameHighlighted}
                 onSelect={(text) => {
-                  setForm((f) => ({ ...f, name: text }))
+                  applyName(text)
                   setNameDismissed(true)
                 }}
               />
@@ -238,6 +261,49 @@ export function AccountDialog({
               </p>
             ) : null}
           </div>
+
+          {provider ? (
+            <div className="flex flex-col gap-1.5">
+              <Label id="account-logo-label">Logo</Label>
+              <div className="flex min-h-9 items-center gap-3">
+                <AccountIcon type={form.type} name={form.name} />
+                <p className="text-sm text-muted-foreground">
+                  {provider.label} — matched from the name
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <Label id="account-color-label">Color</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="account-color-label"
+                className="flex flex-wrap gap-2"
+              >
+                {PRESET_COLORS.map((color) => {
+                  const on = color === form.color
+                  return (
+                    <button
+                      key={color}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      aria-label={color}
+                      onClick={() => setForm((f) => ({ ...f, color }))}
+                      className={cn(
+                        "size-7 rounded-full border transition-transform select-none active:scale-95",
+                        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        on
+                          ? "ring-2 ring-ring ring-offset-2 ring-offset-background"
+                          : ""
+                      )}
+                      style={{ backgroundColor: color }}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="account-balance">Opening balance</Label>

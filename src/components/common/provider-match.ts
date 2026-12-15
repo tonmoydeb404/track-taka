@@ -6,6 +6,7 @@
 // aliases, and the logo renders purely from the account name at render
 // time — nothing is stored.
 
+import type { AccountType } from "@/lib/db"
 import type { CSSProperties } from "react"
 
 export type ProviderSeed = {
@@ -127,6 +128,13 @@ export function providerNameSuggestions(
 export function matchProviderName(name: string): Provider | null {
   const key = normalize(name)
   return BY_NORMALIZED_NAME.get(key) ?? null
+}
+
+/** The account type a provider belongs to: banks → bank, Visa → card, the rest are mobile money. */
+export function providerAccountType(provider: Provider): AccountType {
+  if (provider.id.endsWith("-bank")) return "bank"
+  if (provider.id === "visa") return "card"
+  return "mobile"
 }
 
 /**

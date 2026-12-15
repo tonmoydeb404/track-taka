@@ -72,7 +72,11 @@ export function BalanceHero({
                 href={ROUTES.accounts}
                 className="flex items-center gap-2 rounded-full bg-primary-foreground/12 py-1.5 pr-3.5 pl-1.5 text-sm transition-colors hover:bg-primary-foreground/20 focus-visible:outline-2 focus-visible:outline-primary-foreground"
               >
-                <span className="rounded-full bg-card">
+                {/* flex (not inline): the logo must not sit on a text
+                    baseline, which pads the circle below the artwork. White
+                    in both themes: the brand marks are drawn for a light
+                    backing (bg-card goes dark with the theme). */}
+                <span className="flex rounded-full bg-white">
                   <AccountIcon
                     type={a.type}
                     name={a.name}

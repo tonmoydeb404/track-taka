@@ -10,6 +10,12 @@
 // the sprite and the code can never drift apart. Pure node — PNG decode and
 // re-encode are hand-rolled against the format spec (the sources are all
 // non-interlaced 8-bit RGBA or RGB).
+//
+// The sources ship with wildly different safe-space paddings (marks fill
+// anywhere from ~50% to ~85% of their canvas), so before composing, every
+// mark is measured (opaque bounding box), rescaled so its longest side fills
+// a uniform share of the cell, and re-centered — otherwise the logos render
+// at visibly different sizes side by side in the app.
 
 import { readFileSync, writeFileSync } from "node:fs"
 import { deflateSync, inflateSync } from "node:zlib"
@@ -169,16 +175,100 @@ function encodePng(w, h, rgba) {
   ])
 }
 
+// ─── normalize (uniform optical size, centered) ──────────────────────────────
+
+/** Opaque bounding box: [x, y, width, height] of pixels with alpha > 16. */
+function contentBox(w, h, px) {
+  let minX = w, minY = h, maxX = -1, maxY = -1
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (px[(y * w + x) * 4 + 3] > 16) {
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
+    }
+  }
+  if (maxX < 0) throw new Error("fully transparent logo")
+  return [minX, minY, maxX - minX + 1, maxY - minY + 1]
+}
+
+/**
+ * Rescales the mark so its longest side fills `fill` of the cell and
+ * centers it, sampling with bilinear filtering in premultiplied alpha
+ * (straight-alpha sampling bleeds the transparent black corners into the
+ * artwork's edges).
+ */
+function normalize(img, fill) {
+  const { w, h } = img
+  const px = Buffer.concat(img.rows)
+  const [bx, by, bw, bh] = contentBox(w, h, px)
+  const scale = (fill * w) / Math.max(bw, bh)
+  const cx = bx + bw / 2
+  const cy = by + bh / 2
+
+  // Premultiply before filtering.
+  const pm = Buffer.from(px)
+  for (let i = 0; i < pm.length; i += 4) {
+    const a = pm[i + 3] / 255
+    pm[i] *= a
+    pm[i + 1] *= a
+    pm[i + 2] *= a
+  }
+  const at = (x, y, c) => {
+    const xx = Math.min(w - 1, Math.max(0, x))
+    const yy = Math.min(h - 1, Math.max(0, y))
+    return pm[(yy * w + xx) * 4 + c]
+  }
+
+  const out = Buffer.alloc(w * h * 4)
+  for (let oy = 0; oy < h; oy++) {
+    for (let ox = 0; ox < w; ox++) {
+      const sx = (ox + 0.5 - w / 2) / scale + cx
+      const sy = (oy + 0.5 - h / 2) / scale + cy
+      const x0 = Math.floor(sx)
+      const y0 = Math.floor(sy)
+      const fx = sx - x0
+      const fy = sy - y0
+      const o = (oy * w + ox) * 4
+      for (let c = 0; c < 4; c++) {
+        const top = at(x0, y0, c) * (1 - fx) + at(x0 + 1, y0, c) * fx
+        const bot = at(x0, y0 + 1, c) * (1 - fx) + at(x0 + 1, y0 + 1, c) * fx
+        out[o + c] = Math.round(top * (1 - fy) + bot * fy)
+      }
+      // Unpremultiply back to straight alpha.
+      const a = out[o + 3]
+      if (a > 0) {
+        for (let c = 0; c < 3; c++) {
+          out[o + c] = Math.min(255, Math.round((out[o + c] * 255) / a))
+        }
+      }
+    }
+  }
+  // Rebuild the row views so the compose step copies the normalized pixels.
+  const rows = []
+  for (let y = 0; y < h; y++) {
+    rows.push(out.subarray(y * w * 4, (y + 1) * w * 4))
+  }
+  return { w, h, bpp: 4, px: out, rows }
+}
+
 // ─── compose ─────────────────────────────────────────────────────────────────
 
 const CELL = 256
 const COLS = 5
+/** Share of the cell the largest logo dimension occupies after normalize. */
+const FILL = 0.78
 const rows = Math.ceil(idsInCode.length / COLS)
 
 const canvas = Buffer.alloc(CELL * COLS * 4 * (CELL * rows))
 let placed = 0
 idsInCode.forEach((id, index) => {
-  const img = toRgba(decodePng(join(SOURCE_DIR, ID_TO_SOURCE[id])))
+  const img = normalize(
+    toRgba(decodePng(join(SOURCE_DIR, ID_TO_SOURCE[id]))),
+    FILL
+  )
   if (img.w !== CELL || img.h !== CELL) {
     console.error(
       `generate-provider-sprite: ${id} source is ${img.w}x${img.h}, expected ${CELL}x${CELL}`
