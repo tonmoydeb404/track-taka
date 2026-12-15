@@ -5,11 +5,13 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeftRight,
+  BanknoteArrowUp,
   ChevronRight,
   EllipsisVertical,
   PenLine,
   Plus,
   Trash2,
+  Users,
   Wallet,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -35,19 +37,132 @@ import {
   useTransactions,
 } from "@/hooks"
 import type { AccountDoc } from "@/lib/db"
-import { formatBalance } from "@/lib/domain"
+import { formatBalance, formatMoney, isPersonAccount } from "@/lib/domain"
 
 import { AccountDialog } from "@/components/accounts"
 import { AccountSheet } from "./components/account-sheet"
 import { TransferDialog } from "./components/transfer-dialog"
 import { ACCOUNT_TYPE_LABELS } from "./utils"
 
+/** What a person account's balance means, in the user's words. */
+function personBalanceLabel(balance: number): string {
+  if (balance > 0) return `Owes you ${formatMoney(balance)}`
+  if (balance < 0) return `You owe ${formatMoney(-balance)}`
+  return "Settled up"
+}
+
+interface AccountListItemProps {
+  account: AccountDoc
+  balance: number
+  onOpen: () => void
+  onEdit: () => void
+  onTransfer: () => void
+  onLend: () => void
+  onArchive: () => void
+  onRestore: () => void
+  onDelete: () => void
+  /** The account has transaction history, so it can only be archived. */
+  hasHistory: boolean
+}
+
+/** One card row, shared by the accounts list and the People section. */
+function AccountListItem({
+  account,
+  balance,
+  onOpen,
+  onEdit,
+  onTransfer,
+  onLend,
+  onArchive,
+  onRestore,
+  onDelete,
+  hasHistory,
+}: AccountListItemProps) {
+  const person = isPersonAccount(account)
+  const subtitle = person
+    ? personBalanceLabel(balance)
+    : ACCOUNT_TYPE_LABELS[account.type]
+  return (
+    <li className="relative flex items-center sm:rounded-xl sm:border sm:bg-card sm:shadow-xs">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-[4.5rem] min-w-0 flex-1 touch-manipulation items-center gap-3 py-3.5 pr-1 pl-5 text-left transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring active:bg-muted sm:min-h-0 sm:flex-col sm:items-start sm:gap-5 sm:rounded-xl sm:p-5"
+        aria-label={`${account.name}, ${ACCOUNT_TYPE_LABELS[account.type]}, balance ${formatBalance(balance)}. View history`}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-3 sm:w-full sm:flex-none">
+          <AccountIcon type={account.type} color={account.color} size={18} />
+          <span className="min-w-0">
+            <span className="block truncate text-base font-medium">
+              {account.name}
+            </span>
+            <span className="block text-sm text-muted-foreground">
+              {subtitle}
+              {account.archived ? " · Archived" : ""}
+            </span>
+          </span>
+        </span>
+        <span className="tnum shrink-0 text-base font-semibold sm:text-2xl sm:font-bold sm:tracking-tight">
+          {formatBalance(balance)}
+        </span>
+      </button>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="mr-1 shrink-0 text-muted-foreground sm:absolute sm:top-2 sm:right-2 sm:mr-0"
+            aria-label={`More actions for ${account.name}`}
+          >
+            <EllipsisVertical aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={onEdit}>
+            <PenLine aria-hidden="true" />
+            Edit
+          </DropdownMenuItem>
+          {person ? (
+            <DropdownMenuItem onClick={onLend}>
+              <BanknoteArrowUp aria-hidden="true" />
+              Lend / settle up
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={onTransfer}>
+              <ArrowLeftRight aria-hidden="true" />
+              Transfer from here
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          {account.archived ? (
+            <DropdownMenuItem onClick={onRestore}>
+              <ArchiveRestore aria-hidden="true" />
+              Restore
+            </DropdownMenuItem>
+          ) : hasHistory ? (
+            <DropdownMenuItem onClick={onArchive}>
+              <Archive aria-hidden="true" />
+              Archive
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <Trash2 aria-hidden="true" />
+              Delete
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  )
+}
+
 /** Account management: cards, add/edit, transfers and per-account history. */
 export function AccountsPage() {
   const { data: allAccounts, isLoading: accountsLoading } = useAccounts({
     includeArchived: true,
   })
-  const { balances, total } = useAccountBalances()
+  const { balances, total, lentOut } = useAccountBalances()
   const { data: transactions } = useTransactions("all")
   const { remove, setArchived } = useAccountActions()
 
@@ -76,7 +191,21 @@ export function AccountsPage() {
     () => allAccounts.filter((a) => a.archived),
     [allAccounts]
   )
-  const accounts = showArchived ? allAccounts : activeAccounts
+  const yourAccounts = useMemo(
+    () => activeAccounts.filter((a) => !isPersonAccount(a)),
+    [activeAccounts]
+  )
+  const people = useMemo(
+    () => activeAccounts.filter((a) => isPersonAccount(a)),
+    [activeAccounts]
+  )
+  const archivedPeople = useMemo(
+    () => archivedAccounts.filter((a) => isPersonAccount(a)),
+    [archivedAccounts]
+  )
+  const accounts = showArchived
+    ? yourAccounts.concat(archivedAccounts.filter((a) => !isPersonAccount(a)))
+    : yourAccounts
   const usedIds = useMemo(() => {
     const ids = new Set<string>()
     for (const t of transactions) {
@@ -98,12 +227,29 @@ export function AccountsPage() {
   const openAdd = () => createDialog.open("new")
   const openEdit = (account: AccountDoc) => editDialog.open(account.id)
   const openTransfer = (fromId?: string) => transfer.open(fromId ?? "new")
+  // Lending goes from the first own account to the person, so the dialog
+  // presets only the destination. "to:<id>" marks a destination preset.
+  const openLend = (personId: string) => transfer.open(`to:${personId}`)
+  const transferParam = transfer.isOpen ? (transfer.raw ?? "new") : null
+
+  const listItemProps = (account: AccountDoc) => ({
+    account,
+    balance: balances.get(account.id) ?? 0,
+    onOpen: () => detail.open(account.id),
+    onEdit: () => openEdit(account),
+    onTransfer: () => openTransfer(account.id),
+    onLend: () => openLend(account.id),
+    onArchive: () => void toggleArchived(account, true),
+    onRestore: () => void toggleArchived(account, false),
+    onDelete: () => setDeleteTarget(account),
+    hasHistory: usedIds.has(account.id),
+  })
 
   return (
     <div className="page-stack">
       <PageHeader
         title="Accounts"
-        subtitle={`${formatBalance(total)} across ${activeAccounts.length} account${activeAccounts.length === 1 ? "" : "s"}`}
+        subtitle={`${formatBalance(total)} across ${yourAccounts.length} account${yourAccounts.length === 1 ? "" : "s"}`}
         actions={
           <>
             <Button
@@ -144,91 +290,52 @@ export function AccountsPage() {
         <>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs sm:grid sm:grid-cols-2 sm:gap-4 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent sm:shadow-none xl:grid-cols-3">
             {accounts.map((account) => (
-              <li
-                key={account.id}
-                className="relative flex items-center sm:rounded-xl sm:border sm:bg-card sm:shadow-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => detail.open(account.id)}
-                  className="flex min-h-[4.5rem] min-w-0 flex-1 touch-manipulation items-center gap-3 py-3.5 pr-1 pl-5 text-left transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring active:bg-muted sm:min-h-0 sm:flex-col sm:items-start sm:gap-5 sm:rounded-xl sm:p-5"
-                  aria-label={`${account.name}, ${ACCOUNT_TYPE_LABELS[account.type]}, balance ${formatBalance(balances.get(account.id) ?? 0)}. View history`}
-                >
-                  <span className="flex min-w-0 flex-1 items-center gap-3 sm:w-full sm:flex-none">
-                    <AccountIcon
-                      type={account.type}
-                      color={account.color}
-                      size={18}
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate text-base font-medium">
-                        {account.name}
-                      </span>
-                      <span className="block text-sm text-muted-foreground">
-                        {ACCOUNT_TYPE_LABELS[account.type]}
-                        {account.archived ? " · Archived" : ""}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="tnum shrink-0 text-base font-semibold sm:text-2xl sm:font-bold sm:tracking-tight">
-                    {formatBalance(balances.get(account.id) ?? 0)}
-                  </span>
-                </button>
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="mr-1 shrink-0 text-muted-foreground sm:absolute sm:top-2 sm:right-2 sm:mr-0"
-                      aria-label={`More actions for ${account.name}`}
-                    >
-                      <EllipsisVertical aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => openEdit(account)}>
-                      <PenLine aria-hidden="true" />
-                      Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => openTransfer(account.id)}
-                      disabled={
-                        activeAccounts.length < (account.archived ? 1 : 2)
-                      }
-                    >
-                      <ArrowLeftRight aria-hidden="true" />
-                      Transfer from here
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    {account.archived ? (
-                      <DropdownMenuItem
-                        onClick={() => toggleArchived(account, false)}
-                      >
-                        <ArchiveRestore aria-hidden="true" />
-                        Restore
-                      </DropdownMenuItem>
-                    ) : usedIds.has(account.id) ? (
-                      <DropdownMenuItem
-                        onClick={() => toggleArchived(account, true)}
-                      >
-                        <Archive aria-hidden="true" />
-                        Archive
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => setDeleteTarget(account)}
-                      >
-                        <Trash2 aria-hidden="true" />
-                        Delete
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </li>
+              <AccountListItem key={account.id} {...listItemProps(account)} />
             ))}
           </ul>
+
+          {people.length > 0 || (showArchived && archivedPeople.length > 0) ? (
+            <section
+              aria-label="People"
+              className="overflow-hidden rounded-xl border bg-card shadow-xs"
+            >
+              <header className="flex items-baseline justify-between gap-3 px-5 pt-4 pb-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                    <Users
+                      className="size-4 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    People
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Money you lent and expect back — not spending
+                  </p>
+                </div>
+                <p
+                  className="tnum text-base font-semibold"
+                  aria-label="Total lent out"
+                >
+                  {lentOut >= 0
+                    ? `${formatMoney(lentOut)} lent`
+                    : `You owe ${formatMoney(-lentOut)}`}
+                </p>
+              </header>
+              <ul className="divide-y">
+                {people.map((person) => (
+                  <AccountListItem key={person.id} {...listItemProps(person)} />
+                ))}
+                {showArchived
+                  ? archivedPeople.map((person) => (
+                      <AccountListItem
+                        key={person.id}
+                        {...listItemProps(person)}
+                      />
+                    ))
+                  : null}
+              </ul>
+            </section>
+          ) : null}
 
           {/* Phone: transfer lives here; from sm it is a header action */}
           <Button
@@ -258,8 +365,8 @@ export function AccountsPage() {
         >
           <Archive aria-hidden="true" />
           {showArchived
-            ? "Hide archived accounts"
-            : `Show archived accounts (${archivedAccounts.length})`}
+            ? "Hide archived"
+            : `Show archived (${archivedAccounts.length})`}
         </Button>
       ) : null}
 
@@ -279,7 +386,14 @@ export function AccountsPage() {
         key={`transfer-dialog-${transfer.session}`}
         open={transfer.isOpen}
         presetFromId={
-          transfer.isOpen && transfer.raw !== "new" ? transfer.raw : null
+          transferParam &&
+          !transferParam.startsWith("to:") &&
+          transferParam !== "new"
+            ? transferParam
+            : null
+        }
+        presetToId={
+          transferParam?.startsWith("to:") ? transferParam.slice(3) : null
         }
         onOpenChange={(open) => !open && transfer.close()}
       />

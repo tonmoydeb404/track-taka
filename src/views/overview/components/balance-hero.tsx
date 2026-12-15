@@ -1,9 +1,9 @@
 import Link from "next/link"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, Users } from "lucide-react"
 
 import { AccountIcon } from "@/components/common/account-icon"
 import type { AccountDoc } from "@/lib/db"
-import { formatBalance } from "@/lib/domain"
+import { formatBalance, formatMoney } from "@/lib/domain"
 import { ROUTES } from "@/lib/routes"
 import { cn } from "@/lib/utils"
 
@@ -13,6 +13,8 @@ interface BalanceHeroProps {
   accounts: AccountDoc[]
   /** Current balance by account id, in paisa. */
   balances: Map<string, number>
+  /** What person accounts hold in total: money others owe the user. */
+  lentOut?: number
 }
 
 /** The page's one bold element: total balance on a solid brand surface. */
@@ -21,6 +23,7 @@ export function BalanceHero({
   balance,
   accounts,
   balances,
+  lentOut = 0,
 }: BalanceHeroProps) {
   return (
     <section
@@ -32,13 +35,31 @@ export function BalanceHero({
     >
       <p className="text-sm font-medium opacity-80">Total balance</p>
       <p className="tnum mt-1 text-display">{formatBalance(balance)}</p>
-      <Link
-        href={ROUTES.accounts}
-        className="mt-2 inline-flex min-h-8 items-center gap-0.5 rounded-md text-sm font-medium opacity-80 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
-      >
-        {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </Link>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Link
+          href={ROUTES.accounts}
+          className="inline-flex min-h-8 items-center gap-0.5 rounded-md text-sm font-medium opacity-80 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
+        >
+          {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </Link>
+        {lentOut !== 0 ? (
+          <Link
+            href={ROUTES.accounts}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-md text-sm font-medium opacity-80 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
+            aria-label={
+              lentOut > 0
+                ? `${formatMoney(lentOut)} lent out to people. View people`
+                : `You borrowed ${formatMoney(-lentOut)}. View people`
+            }
+          >
+            <Users className="size-4" aria-hidden="true" />
+            {lentOut > 0
+              ? `${formatMoney(lentOut)} lent out`
+              : `Borrowed ${formatMoney(-lentOut)}`}
+          </Link>
+        ) : null}
+      </div>
 
       {accounts.length > 0 && (
         <ul

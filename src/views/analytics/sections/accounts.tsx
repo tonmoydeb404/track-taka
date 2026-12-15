@@ -1,7 +1,7 @@
 "use client"
 
 import { AccountIcon } from "@/components/common/account-icon"
-import { formatMoney, formatBalance } from "@/lib/domain"
+import { formatMoney, formatBalance, isPersonAccount } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
 import { AnalyticsLoading, NoActivity } from "../components/analytics-empty"
@@ -20,9 +20,13 @@ export function AccountsTab() {
   if (a.isLoading) return <AnalyticsLoading />
   if (a.accountRows.length === 0) return <NoActivity period={a.period.label} />
 
-  const positive = a.accountRows.map((r) => Math.max(r.balance, 0))
+  // Person accounts are receivables — shown separately, out of the shares.
+  const ownRows = a.accountRows.filter((r) => !isPersonAccount(r.account))
+  const peopleRows = a.accountRows.filter((r) => isPersonAccount(r.account))
+
+  const positive = ownRows.map((r) => Math.max(r.balance, 0))
   const sum = positive.reduce((s, n) => s + n, 0) || 1
-  const total = a.accountRows.reduce((s, r) => s + r.balance, 0)
+  const total = ownRows.reduce((s, r) => s + r.balance, 0)
 
   return (
     <div className="flex flex-col gap-4">
@@ -35,7 +39,7 @@ export function AccountsTab() {
         className="overflow-hidden rounded-xl border bg-card shadow-xs"
       >
         <ul className="divide-y">
-          {a.accountRows.map(({ account, balance, spent, received }) => (
+          {ownRows.map(({ account, balance, spent, received }) => (
             <li key={account.id} className="px-5 py-4">
               <div className="flex items-center gap-3">
                 <AccountIcon
@@ -95,6 +99,50 @@ export function AccountsTab() {
           <span className="tnum text-lg font-bold">{formatBalance(total)}</span>
         </div>
       </section>
+
+      {peopleRows.length > 0 ? (
+        <section
+          aria-label="People"
+          className="overflow-hidden rounded-xl border bg-card shadow-xs"
+        >
+          <header className="border-b bg-muted/40 px-5 py-3">
+            <h2 className="text-base font-semibold tracking-tight">People</h2>
+            <p className="text-sm text-muted-foreground">
+              Money you lent and expect back — not counted above
+            </p>
+          </header>
+          <ul className="divide-y">
+            {peopleRows.map(({ account, balance }) => (
+              <li
+                key={account.id}
+                className="flex items-center gap-3 px-5 py-4"
+              >
+                <AccountIcon
+                  type={account.type}
+                  color={account.color}
+                  className="size-10"
+                  size={18}
+                />
+                <span className="min-w-0 flex-1 truncate text-base font-medium">
+                  {account.name}
+                </span>
+                <span
+                  className={cn(
+                    "tnum shrink-0 text-lg font-bold",
+                    balance === 0 && "text-muted-foreground"
+                  )}
+                >
+                  {balance > 0
+                    ? `Owes you ${formatMoney(balance)}`
+                    : balance < 0
+                      ? `You owe ${formatMoney(-balance)}`
+                      : "Settled up"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   )
 }

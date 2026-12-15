@@ -28,6 +28,7 @@ import {
   dayKey,
   formatBalance,
   formatMoney,
+  isPersonAccount,
   parseMoneyInput,
   sanitizeMoneyExpression,
 } from "@/lib/domain"
@@ -37,14 +38,18 @@ import { isoFromDate } from "../utils"
 interface TransferDialogProps {
   open: boolean
   presetFromId: string | null
+  /** Preset destination — used by the "lend to someone" action. */
+  presetToId?: string | null
   onOpenChange: (open: boolean) => void
 }
 
-/** Move money between the user's own accounts. The parent remounts it per
- * open (via key), so state starts fresh with the optional preset source. */
+/** Move money between the user's own accounts — or to a person, to lend. The
+ * parent remounts it per open (via key), so state starts fresh with the
+ * optional presets. */
 export function TransferDialog({
   open,
   presetFromId,
+  presetToId = null,
   onOpenChange,
 }: TransferDialogProps) {
   // Money can be moved OUT of an archived account (to empty it), but never
@@ -60,9 +65,10 @@ export function TransferDialog({
   const [pickedTo, setPickedTo] = useState<string | null>(null)
   const fromId = pickedFrom ?? presetFromId ?? accounts[0]?.id ?? ""
   const toId =
-    pickedTo && pickedTo !== fromId
-      ? pickedTo
-      : (accounts.find((a) => a.id !== fromId)?.id ?? "")
+    pickedTo ??
+    (presetToId && presetToId !== fromId
+      ? presetToId
+      : (accounts.find((a) => a.id !== fromId)?.id ?? ""))
   const [amountStr, setAmountStr] = useState("")
   const [dateStr, setDateStr] = useState(() => dayKey(new Date()))
   const [note, setNote] = useState("")
@@ -73,6 +79,7 @@ export function TransferDialog({
   const fromBalance = balances.get(fromId) ?? 0
   const amount = parseMoneyInput(amountStr)
   const overBalance = amount !== null && amount > fromBalance
+  const lending = toAccount ? isPersonAccount(toAccount) : false
   const valid =
     amount !== null && amount > 0 && !!fromId && !!toId && fromId !== toId
 
@@ -90,10 +97,14 @@ export function TransferDialog({
         categoryId: null,
         accountId: fromId,
         toAccountId: toId,
-        description: note.trim() || `Transfer to ${toAccount.name}`,
+        description:
+          note.trim() ||
+          (lending
+            ? `Lent to ${toAccount.name}`
+            : `Transfer to ${toAccount.name}`),
         date: isoFromDate(dateStr),
       })
-      toast.success("Transfer saved", {
+      toast.success(lending ? "Lending saved" : "Transfer saved", {
         description: `${formatMoney(amount)} · ${fromAccount.name} → ${toAccount.name}`,
         action: {
           label: "Undo",
@@ -126,7 +137,9 @@ export function TransferDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>New transfer</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Move money between your own accounts.
+            {lending
+              ? `${toAccount?.name} will owe you this amount — it is not spending.`
+              : "Move money between your own accounts."}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -223,8 +236,9 @@ export function TransferDialog({
           </div>
 
           <p className="rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-            Transfers move money between your accounts — they never count as
-            income or spending.
+            {lending
+              ? "Money to a person is a receivable: your balance drops and what they owe you rises on their card. A repayment is a transfer back — neither counts as spending or income."
+              : "Transfers move money between your accounts — they never count as income or spending."}
           </p>
         </ResponsiveDialogBody>
 

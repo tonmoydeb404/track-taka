@@ -79,6 +79,8 @@ export function AccountDialog({
     openingBalance?: string
   }>({})
 
+  const isPerson = form.type === "person"
+
   const save = async () => {
     const nextErrors: typeof errors = {}
     const name = form.name.trim()
@@ -138,7 +140,7 @@ export function AccountDialog({
             <Label htmlFor="account-name">Name</Label>
             <Input
               id="account-name"
-              placeholder="e.g. bKash, Cash wallet"
+              placeholder={isPerson ? "e.g. Rakib" : "e.g. bKash, Cash wallet"}
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               aria-invalid={!!errors.name}
@@ -167,6 +169,13 @@ export function AccountDialog({
                 ))}
               </SelectContent>
             </Select>
+            {isPerson ? (
+              <p className="text-xs text-muted-foreground">
+                Money someone is holding for you. Lend with a transfer to them,
+                record repayments as transfers back — it never counts as
+                spending or income, and stays out of your total balance.
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -232,7 +241,9 @@ export function AccountDialog({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                What the account holds right now, before any tracked activity.
+                {isPerson
+                  ? "What they are holding right now — money they owe you — before any tracked activity."
+                  : "What the account holds right now, before any tracked activity."}
               </p>
             )}
           </div>

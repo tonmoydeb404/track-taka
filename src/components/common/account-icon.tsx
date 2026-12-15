@@ -5,6 +5,7 @@ import {
   CreditCard,
   Landmark,
   Smartphone,
+  User,
   Wallet,
   type LucideIcon,
 } from "lucide-react"
@@ -17,6 +18,7 @@ export const ACCOUNT_ICONS: Record<string, LucideIcon> = {
   mobile: Smartphone,
   bank: Landmark,
   card: CreditCard,
+  person: User,
 }
 
 interface AccountIconProps {
