@@ -7,6 +7,8 @@ export type TransactionInput = {
   categoryId: string | null
   accountId: string
   toAccountId: string | null
+  /** Set on the expense that records a transfer's charge. */
+  feeForId?: string | null
   description: string
   date: string
 }
@@ -18,6 +20,9 @@ export function validateTransaction(input: TransactionInput): string | null {
   }
   if (!input.accountId) return "Choose an account"
   if (Number.isNaN(new Date(input.date).getTime())) return "Invalid date"
+  if (input.feeForId != null && input.type !== "expense") {
+    return "Only an expense can be a transfer charge"
+  }
 
   if (input.type === "transfer") {
     if (input.categoryId !== null) return "Transfers have no category"

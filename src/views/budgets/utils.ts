@@ -25,8 +25,3 @@ export function daysLeftInMonth(month: string, now: Date): number | null {
   const [y, m] = month.split("-").map(Number)
   return new Date(y, m, 0).getDate() - now.getDate() + 1
 }
-
-/** First word of a month label: "September". */
-export function monthName(label: string): string {
-  return label.split(" ")[0]
-}

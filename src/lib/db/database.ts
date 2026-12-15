@@ -73,14 +73,36 @@ async function create(): Promise<AppDatabase> {
     accounts: {
       schema: accountSchema,
       conflictHandler: lastWriteWins<AccountDoc>(),
+      migrationStrategies: {
+        // v0 → v1: "person" is a new enum value, so existing docs carry over
+        // unchanged; the bump only lets the new schema open the old storage.
+        1: (doc: AccountDoc): AccountDoc => doc,
+      },
     },
     transactions: {
       schema: transactionSchema,
       conflictHandler: lastWriteWins<TransactionDoc>(),
+      migrationStrategies: {
+        // v0 → v1: older transactions were never a transfer charge.
+        1: (doc: Omit<TransactionDoc, "feeForId">): TransactionDoc => ({
+          ...doc,
+          feeForId: null,
+        }),
+      },
     },
     budgets: {
       schema: budgetSchema,
       conflictHandler: lastWriteWins<BudgetDoc>(),
+      migrationStrategies: {
+        // v0 → v1: each per-month budget becomes a plan effective from its own
+        // month, so limits carry forward exactly like the old "copy last
+        // month" flow. The derived id (categoryId|value) keeps the same value,
+        // because only the field name changed.
+        1: (doc: { month: string } & Omit<BudgetDoc, "effectiveFrom">) => {
+          const { month, ...rest } = doc
+          return { ...rest, effectiveFrom: month }
+        },
+      },
     },
     notes: { schema: noteSchema, conflictHandler: lastWriteWins<NoteDoc>() },
     settings: {
@@ -97,8 +119,14 @@ async function create(): Promise<AppDatabase> {
   })
 
   // Migrate stored data from earlier schema versions (a no-op on fresh
-  // installs) before anything reads or writes the collections.
-  await db.settings.getMigrationState().startMigration()
+  // installs) before anything reads or writes the collections. Every
+  // collection with a migrationStrategies entry must be started here.
+  await Promise.all([
+    db.accounts.getMigrationState().startMigration(),
+    db.transactions.getMigrationState().startMigration(),
+    db.budgets.getMigrationState().startMigration(),
+    db.settings.getMigrationState().startMigration(),
+  ])
 
   // Ask the browser not to evict our data under storage pressure.
   void navigator.storage?.persist?.()

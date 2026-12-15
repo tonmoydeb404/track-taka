@@ -4,7 +4,8 @@
 
 export type TransactionType = "expense" | "income" | "transfer"
 
-export type AccountType = "cash" | "mobile" | "bank" | "card"
+/** "person" is a receivable account: money someone is holding for the user. */
+export type AccountType = "cash" | "mobile" | "bank" | "card" | "person"
 
 export type AccountDoc = {
   id: string
@@ -28,6 +29,8 @@ export type TransactionDoc = {
   accountId: string
   /** Destination account; set only for transfers. */
   toAccountId: string | null
+  /** Set on an expense that records a transfer's charge: the transfer's id. */
+  feeForId: string | null
   description: string
   /** ISO timestamp of when the transaction happened. */
   date: string
@@ -36,11 +39,12 @@ export type TransactionDoc = {
 }
 
 export type BudgetDoc = {
-  /** Derived by RxDB: `${categoryId}|${month}`. */
+  /** Derived by RxDB: `${categoryId}|${effectiveFrom}`. */
   id: string
+  /** Expense category id, or TOTAL_BUDGET_CATEGORY_ID for the overall plan. */
   categoryId: string
-  /** 'YYYY-MM' */
-  month: string
+  /** First month ('YYYY-MM') the limit applies to; later months inherit it. */
+  effectiveFrom: string
   /** Integer paisa. */
   limit: number
   updatedAt: string

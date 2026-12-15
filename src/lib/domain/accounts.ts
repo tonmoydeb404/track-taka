@@ -2,13 +2,25 @@
 
 import type { AccountType } from "@/lib/db"
 
-export const ACCOUNT_TYPES: AccountType[] = ["cash", "mobile", "bank", "card"]
+export const ACCOUNT_TYPES: AccountType[] = [
+  "cash",
+  "mobile",
+  "bank",
+  "card",
+  "person",
+]
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   cash: "Cash",
   mobile: "Mobile money",
   bank: "Bank",
   card: "Card",
+  person: "Person",
+}
+
+/** Person accounts are receivables: money someone is holding for the user. */
+export function isPersonAccount(account: { type: AccountType }): boolean {
+  return account.type === "person"
 }
 
 export const PRESET_COLORS = [

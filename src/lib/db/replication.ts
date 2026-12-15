@@ -30,10 +30,18 @@ function withoutSyncColumns(doc: AnyDoc): AnyDoc {
   return clone
 }
 
-/** Budgets additionally carry the trigger-derived composite id. */
+/**
+ * Budgets additionally carry the trigger-derived composite id, and rows
+ * written before the plan migration still use the old `month` column name;
+ * both are stripped/translated so pulls validate against the local schema.
+ */
 function withoutBudgetSyncColumns(doc: AnyDoc): AnyDoc {
   const clone = withoutSyncColumns(doc)
   delete clone.id
+  if (typeof clone.month === "string") {
+    if (clone.effectiveFrom === undefined) clone.effectiveFrom = clone.month
+    delete clone.month
+  }
   return clone
 }
 

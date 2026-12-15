@@ -17,6 +17,7 @@ export type TransactionDraft = Omit<
 function toInput(draft: TransactionDraft): TransactionInput {
   return {
     ...draft,
+    feeForId: draft.feeForId ?? null,
     description: (draft.description ?? "").trim(),
     date: draft.date ?? new Date().toISOString(),
   }
@@ -43,6 +44,7 @@ export function useTransactionActions() {
         const now = new Date().toISOString()
         const doc = await requireDb().transactions.insert({
           ...input,
+          feeForId: input.feeForId ?? null,
           id: crypto.randomUUID(),
           createdAt: now,
           updatedAt: now,
@@ -56,7 +58,14 @@ export function useTransactionActions() {
         if (error) throw new Error(error)
         const doc = await requireDb().transactions.findOne(id).exec()
         if (!doc) throw new Error("This transaction no longer exists")
-        await doc.patch({ ...input, updatedAt: new Date().toISOString() })
+        // `feeForId` is managed by the transfer form's charge logic: an
+        // ordinary edit leaves it alone unless the draft states it.
+        const { feeForId, ...rest } = input
+        await doc.patch({
+          ...rest,
+          ...(draft.feeForId !== undefined && { feeForId }),
+          updatedAt: new Date().toISOString(),
+        })
       },
 
       /** Returns the removed document so the caller can offer Undo. */

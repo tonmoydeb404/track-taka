@@ -4,6 +4,9 @@ import { dayKey, daysInMonth, monthKey, type MonthKey } from "./dates"
 // All financial calculations live here so every screen agrees.
 // Transfers between a user's own accounts are NEVER income or expense.
 
+/** Category id of the overall monthly plan (not a real spending category). */
+export const TOTAL_BUDGET_CATEGORY_ID = "__total__"
+
 type Tx = Pick<
   TransactionDoc,
   "type" | "amount" | "accountId" | "toAccountId" | "categoryId" | "date"
@@ -25,7 +28,7 @@ export function balanceEffects(tx: Tx): Record<string, number> {
 
 /** Current balance per account id: opening balance plus every effect. */
 export function accountBalances(
-  accounts: Pick<AccountDoc, "id" | "openingBalance">[],
+  accounts: Pick<AccountDoc, "id" | "type" | "openingBalance">[],
   txs: Tx[]
 ): Map<string, number> {
   const balances = new Map(accounts.map((a) => [a.id, a.openingBalance]))
@@ -40,6 +43,22 @@ export function accountBalances(
 export function totalBalance(balances: Map<string, number>): number {
   let sum = 0
   for (const value of balances.values()) sum += value
+  return sum
+}
+
+/**
+ * What person accounts hold in total: money others are keeping for the user.
+ * Callers exclude these accounts from the main total and show this beside it.
+ */
+export function lentOutBalance(
+  accounts: Pick<AccountDoc, "id" | "type">[],
+  balances: Map<string, number>
+): number {
+  let sum = 0
+  for (const account of accounts) {
+    if (account.type !== "person") continue
+    sum += balances.get(account.id) ?? 0
+  }
   return sum
 }
 
@@ -188,29 +207,80 @@ export type BudgetStatus = {
   state: "normal" | "warning" | "over"
 }
 
-/** Progress of each budget for `month`, most-used first. */
-export function budgetStatuses(
-  budgets: BudgetDoc[],
-  txs: Tx[],
+/**
+ * The plan row governing `month` for each category: the latest
+ * `effectiveFrom` that is not after the month. Plans carry forward, so a
+ * single row can govern many months; history is what earlier months resolve
+ * to, not what was edited.
+ */
+export function effectiveBudgets(
+  plans: BudgetDoc[],
   month: MonthKey
-): BudgetStatus[] {
-  const spentByCategory = new Map<string, number>()
+): BudgetDoc[] {
+  const governing = new Map<string, BudgetDoc>()
+  for (const plan of plans) {
+    if (plan.effectiveFrom > month) continue
+    const current = governing.get(plan.categoryId)
+    if (!current || plan.effectiveFrom > current.effectiveFrom) {
+      governing.set(plan.categoryId, plan)
+    }
+  }
+  return [...governing.values()]
+}
+
+/** Expense per category for `month`. */
+function spentByCategory(txs: Tx[], month: MonthKey): Map<string, number> {
+  const spent = new Map<string, number>()
   for (const tx of txs) {
     if (tx.type !== "expense" || !tx.categoryId) continue
     if (monthKey(tx.date) !== month) continue
-    spentByCategory.set(
-      tx.categoryId,
-      (spentByCategory.get(tx.categoryId) ?? 0) + tx.amount
-    )
+    spent.set(tx.categoryId, (spent.get(tx.categoryId) ?? 0) + tx.amount)
   }
-  return budgets
-    .filter((b) => b.month === month)
-    .map((budget) => {
-      const spent = spentByCategory.get(budget.categoryId) ?? 0
-      const pct = budget.limit > 0 ? (spent / budget.limit) * 100 : 0
-      const state: BudgetStatus["state"] =
-        pct >= 100 ? "over" : pct >= 80 ? "warning" : "normal"
-      return { budget, spent, remaining: budget.limit - spent, pct, state }
-    })
+  return spent
+}
+
+function toStatus(budget: BudgetDoc, spent: number): BudgetStatus {
+  const pct = budget.limit > 0 ? (spent / budget.limit) * 100 : 0
+  const state: BudgetStatus["state"] =
+    pct >= 100 ? "over" : pct >= 80 ? "warning" : "normal"
+  return { budget, spent, remaining: budget.limit - spent, pct, state }
+}
+
+/**
+ * Progress of each category budget governing `month`, most-used first. The
+ * overall plan (TOTAL_BUDGET_CATEGORY_ID) is not a category — use
+ * `totalBudgetStatus` for it.
+ */
+export function budgetStatuses(
+  plans: BudgetDoc[],
+  txs: Tx[],
+  month: MonthKey
+): BudgetStatus[] {
+  const spent = spentByCategory(txs, month)
+  return effectiveBudgets(plans, month)
+    .filter((budget) => budget.categoryId !== TOTAL_BUDGET_CATEGORY_ID)
+    .map((budget) => toStatus(budget, spent.get(budget.categoryId) ?? 0))
     .sort((a, b) => b.pct - a.pct)
+}
+
+/**
+ * Progress of the overall monthly plan against ALL expenses of the month —
+ * unbudgeted categories included. Null when no overall plan governs `month`.
+ */
+export function totalBudgetStatus(
+  plans: BudgetDoc[],
+  txs: Tx[],
+  month: MonthKey
+): BudgetStatus | null {
+  const total = effectiveBudgets(plans, month).find(
+    (budget) => budget.categoryId === TOTAL_BUDGET_CATEGORY_ID
+  )
+  if (!total) return null
+  let spent = 0
+  for (const tx of txs) {
+    if (tx.type !== "expense") continue
+    if (monthKey(tx.date) !== month) continue
+    spent += tx.amount
+  }
+  return toStatus(total, spent)
 }
