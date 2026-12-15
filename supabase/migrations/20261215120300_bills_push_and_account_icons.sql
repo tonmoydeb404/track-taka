@@ -1,4 +1,4 @@
--- Recurring bills and the push reminder pipeline.
+-- Recurring bills, the push reminder pipeline, and account provider icons.
 --
 -- Deploy BEFORE updating any client (the client's collections mirror the
 -- tables below, camelCase columns, exactly like every other collection).
@@ -10,10 +10,7 @@
 --   push_subscriptions  one row per device (endpoint + encryption keys +
 --                    per-device secret for notification buttons) —
 --                    multi-device by design; server-only, never synced
---
--- Account logos are never stored: they are name-matched against bundled
--- provider marks at render time. The drop below cleans up after a partial
--- run of an earlier draft of this migration that added the column.
+--   accounts."icon"  provider logo id (PROVIDER_ICONS); null = generic
 --
 -- Delivery: the daily cron fans due (bill × device) pairs into the
 -- `bill_push` pgmq queue; a per-minute drain delivers via Web Push.
@@ -30,10 +27,10 @@
 --   select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
 --   select vault.create_secret('<service-role-key>', 'service_key');
 
--- ─── account provider logos (never stored) ──────────────────────────────────
+-- ─── account provider icons ──────────────────────────────────────────────────
 
 alter table public.accounts
-  drop column if exists "icon";
+  add column if not exists "icon" text;
 
 -- ─── bills ───────────────────────────────────────────────────────────────────
 
@@ -57,12 +54,10 @@ create table if not exists public.bills (
   primary key (user_id, id)
 );
 
--- drop-if-exists keeps the re-run safe if a previous attempt created the
--- trigger and failed later in the file (extensions, crons).
-drop trigger if exists bills_set_modified on public.bills;
 create trigger bills_set_modified
   before insert or update on public.bills
   for each row execute function public.set_row_modified();
+
 create index if not exists bills_pull_idx on public.bills (user_id, _modified, id);
 
 -- ─── push subscriptions (server-only; never synced to the client) ───────────
@@ -140,51 +135,10 @@ grant execute on function public.send_push_messages(jsonb[]) to service_role;
 grant execute on function public.read_push_queue(integer, integer) to service_role;
 grant execute on function public.delete_push_messages(bigint[]) to service_role;
 
--- ─── crons: daily fan-out + per-minute drain ────────────────────────────────
--- 03:00 UTC is 09:00 in Bangladesh (no DST). cron.schedule replaces any job
--- with the same name, so re-running this migration is safe. The drain runs
--- every minute: ~43K invocations/month, far inside the free quota, and its
--- wall-clock work is a small bounded batch.
---
--- Both extensions must exist for the jobs to work: pg_cron schedules, pg_net
--- makes the HTTP calls. Everything before this point is guarded or
--- idempotent, so a partial run (like the one that stopped here before the
--- extensions existed) re-runs cleanly.
-
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
-
-select cron.schedule(
-  'send-due-bill-reminders',
-  '0 3 * * *',
-  $$
-  select net.http_post(
-    url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url')
-           || '/functions/v1/bill-reminders',
-    headers := jsonb_build_object(
-      'content-type', 'application/json',
-      'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'service_key')
-    ),
-    body := '{}'::jsonb
-  ) as request_id;
-  $$
-);
-
-select cron.schedule(
-  'drain-push-outbox',
-  '* * * * *',
-  $$
-  select net.http_post(
-    url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url')
-           || '/functions/v1/push-drain',
-    headers := jsonb_build_object(
-      'content-type', 'application/json',
-      'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'service_key')
-    ),
-    body := '{}'::jsonb
-  ) as request_id;
-  $$
-);
+-- The cron schedules live in the follow-up migration
+-- (20261215120400_bill_reminder_crons.sql) — this file's first run halted
+-- at that section because the pg_cron/pg_net extensions weren't enabled
+-- yet, so the schedules were never applied.
 
 -- ─── realtime ────────────────────────────────────────────────────────────────
 
