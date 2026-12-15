@@ -1,9 +1,39 @@
 "use client"
 
-import { useId } from "react"
+import { useEffect, useId, useState } from "react"
 
+import { useIsMobile } from "@/hooks"
 import { type NoteSuggestion } from "@/lib/domain"
 import { cn } from "@/lib/utils"
+
+/**
+ * The gap between the bottom of the layout viewport and the bottom of the
+ * visible viewport — i.e. exactly where the software keyboard sits on
+ * mobile. 0 when there is no keyboard (or no visualViewport API).
+ */
+function useKeyboardGap(): number {
+  const [gap, setGap] = useState(0)
+
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const update = () =>
+      setGap(
+        Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)))
+      )
+    update()
+    vv.addEventListener("resize", update)
+    vv.addEventListener("scroll", update)
+    window.addEventListener("resize", update)
+    return () => {
+      vv.removeEventListener("resize", update)
+      vv.removeEventListener("scroll", update)
+      window.removeEventListener("resize", update)
+    }
+  }, [])
+
+  return gap
+}
 
 interface NoteSuggestionsProps {
   suggestions: NoteSuggestion[]
@@ -14,11 +44,14 @@ interface NoteSuggestionsProps {
 }
 
 /**
- * The dropdown under a text field that offers earlier notes and transaction
- * descriptions. Rendered by the khata sheet's Item cells and the quick-entry
- * Note field. Options are not focusable: the owning input keeps focus and
- * walks the list with arrow keys, so the mobile keyboard never closes and —
- * on the khata sheet — the draft-commit-on-blur logic never misfires.
+ * Suggestions for a text field that offers earlier notes and transaction
+ * descriptions (khata Item cells, quick-entry Note, account names).
+ *
+ * Desktop: a dropdown under the field — a small combo box.
+ * Mobile: a chip row pinned to the top edge of the software keyboard
+ * (anchored via visualViewport), so the keyboard can never cover it and a
+ * tap fills the field without closing the keyboard. Both variants keep
+ * focus in the field — options are never focusable.
  */
 export function NoteSuggestions({
   suggestions,
@@ -27,8 +60,52 @@ export function NoteSuggestions({
   className,
 }: NoteSuggestionsProps) {
   const listId = useId()
+  const isMobile = useIsMobile()
+  const keyboardGap = useKeyboardGap()
 
   if (suggestions.length === 0) return null
+
+  const optionProps = (suggestion: NoteSuggestion, index: number) => ({
+    id: `${listId}-o${index}`,
+    role: "option" as const,
+    "aria-selected": index === highlightedIndex,
+    tabIndex: -1,
+    // preventDefault keeps focus in the field: no blur, no keyboard
+    // dismissal, the draft line keeps its place.
+    onPointerDown: (e: React.PointerEvent) => e.preventDefault(),
+    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+    onClick: () => onSelect(suggestion.text),
+  })
+
+  if (isMobile) {
+    return (
+      <div
+        role="listbox"
+        data-suggestions=""
+        aria-label="Earlier notes"
+        className={cn("fixed inset-x-0 z-[60]", className)}
+        style={{ bottom: keyboardGap }}
+      >
+        <div className="flex gap-2 overflow-x-auto border-y bg-popover/95 px-3 py-2 shadow-md backdrop-blur">
+          {suggestions.map((suggestion, index) => (
+            <button
+              key={suggestion.text}
+              type="button"
+              {...optionProps(suggestion, index)}
+              className={cn(
+                "shrink-0 touch-manipulation rounded-full border bg-card px-3.5 py-2 text-sm font-medium transition-colors select-none active:scale-95",
+                index === highlightedIndex
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border hover:bg-accent"
+              )}
+            >
+              {suggestion.text}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <ul
@@ -51,12 +128,11 @@ export function NoteSuggestions({
           <button
             type="button"
             tabIndex={-1}
-            // preventDefault keeps focus in the field: no blur, no keyboard
-            // dismissal, the draft line keeps its place.
+            onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onSelect(suggestion.text)}
             className={cn(
-              "flex w-full touch-manipulation items-center justify-between gap-3 px-3.5 py-2.5 text-left text-base transition-colors select-none hover:bg-accent sm:py-2 sm:text-sm",
+              "flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-sm transition-colors select-none hover:bg-accent",
               index === highlightedIndex && "bg-accent"
             )}
           >

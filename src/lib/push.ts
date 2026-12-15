@@ -91,6 +91,8 @@ function vapidApplicationServerKey(): Uint8Array<ArrayBuffer> {
  * later presents when acting on notification buttons.
  */
 export async function enablePush(): Promise<void> {
+  // Capture before prompting: a *first* grant earns the welcome push.
+  const permissionBefore = notificationPermission()
   const permission = await Notification.requestPermission()
   if (permission !== "granted") {
     throw new Error("Notification permission was not granted")
@@ -103,6 +105,8 @@ export async function enablePush(): Promise<void> {
       userVisibleOnly: true,
       applicationServerKey: vapidApplicationServerKey(),
     }))
+
+  const wasFirstGrant = permissionBefore === "default"
 
   const client = getSupabaseClient()
   if (!client) throw new Error("Sign in first to receive bill reminders")
@@ -127,6 +131,16 @@ export async function enablePush(): Promise<void> {
     },
     { onConflict: "endpoint" }
   )
+
+  // First-time grant: deliver a welcome push immediately, so the very first
+  // thing the user sees is proof that reminders work end-to-end. Best
+  // effort — a missed welcome costs nothing; the first real reminder uses
+  // the same subscription anyway.
+  if (wasFirstGrant) {
+    await client.functions
+      .invoke("push-test", { body: { action: "welcome", endpoint } })
+      .catch(() => {})
+  }
 }
 
 /** Subscribes out and deletes the row. */
@@ -164,13 +178,7 @@ export async function sendTestPush(): Promise<void> {
   const { error } = await client.functions.invoke("push-test", {
     body: { action: "send" },
   })
-  if (error) {
-    throw new Error(
-      error.message === "No devices subscribed — enable reminders first"
-        ? error.message
-        : "Could not send the test — try again"
-    )
-  }
+  if (error) throw await functionsErrorToMessage(error)
 }
 
 /** Queues a bill's reminder through the real pipeline (queue → drain → push). */
@@ -180,5 +188,18 @@ export async function queueBillReminderTest(billId: string): Promise<void> {
   const { error } = await client.functions.invoke("push-test", {
     body: { action: "queue-bill", billId },
   })
-  if (error) throw new Error(error.message || "Could not queue the test")
+  if (error) throw await functionsErrorToMessage(error)
+}
+
+/** FunctionsHttpError bodies carry our user-safe {error} messages. */
+async function functionsErrorToMessage(
+  error: Error & { context?: Response }
+): Promise<Error> {
+  try {
+    const body = (await error.context?.json()) as { error?: string } | null
+    if (body?.error) return new Error(body.error)
+  } catch {
+    // fall through to the generic message
+  }
+  return new Error(error.message || "Could not run the test")
 }

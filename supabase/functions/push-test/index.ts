@@ -67,13 +67,64 @@ Deno.serve(async (req) => {
   }
   const userId = userData.user.id
 
-  let body: { action?: string; billId?: string } = {}
+  let body: { action?: string; billId?: string; endpoint?: string } = {}
   try {
     body = await req.json()
   } catch {
     body = { action: "status" }
   }
   const action = body.action ?? "status"
+
+  // Welcome pushes fire once per device right after enabling — no cooldown.
+  // Everything else (send / queue-bill) is rate limited to one per minute
+  // per user so the test harness can never burn the function quota.
+  if (action !== "welcome") {
+    const { data: allowed } = await admin.rpc("claim_push_test", {
+      p_user_id: userId,
+      p_cooldown_seconds: 60,
+    })
+    if (!allowed) {
+      return new Response(
+        JSON.stringify({
+          error:
+            "Easy — one test per minute. The real reminders are on schedule.",
+        }),
+        { status: 429, headers: { "content-type": "application/json" } }
+      )
+    }
+  }
+
+  // ─── welcome push: proof of life right after enabling ────────────────────
+  if (action === "welcome") {
+    const endpoint = body.endpoint
+    const sub = (subs ?? []).find((s) => s.endpoint === endpoint)
+    if (!sub) {
+      return new Response(JSON.stringify({ ok: false }), {
+        headers: { "content-type": "application/json" },
+      })
+    }
+    const subscriber = appServer.subscribe({
+      endpoint: sub.endpoint,
+      keys: { p256dh: sub.p256dh, auth: sub.auth },
+    })
+    try {
+      await subscriber.pushTextMessage(
+        JSON.stringify({
+          title: "Reminders are on 🔔",
+          body: "We'll nudge you here before your bills are due.",
+          tag: `welcome-${Date.now()}`,
+          url: "/dashboard/bills",
+        }),
+        {}
+      )
+    } catch {
+      // Best effort — if it fails now, the first real reminder will land
+      // through the same subscription anyway.
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      headers: { "content-type": "application/json" },
+    })
+  }
 
   const { data: subs } = await admin
     .from("push_subscriptions")
