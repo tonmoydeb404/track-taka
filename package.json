@@ -3,11 +3,6 @@
   "version": "3.4.0",
   "type": "module",
   "private": true,
-  "pnpm": {
-    "overrides": {
-      "ws@>=8.0.0 <8.23.0": ">=8.23.0 <9"
-    }
-  },
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/generate-sw-precache.mjs",

@@ -8,3 +8,5 @@ allowBuilds:
 # Security overrides: rxdb's websocket replication ships a vulnerable ws.
 overrides:
   "ws@>=8.0.0 <8.23.0": ">=8.23.0 <9"
+  # conf (via dotenvx) pins ajv-formats@2; v3 is API-compatible and dedupes with rxdb's.
+  "ajv-formats@<3": "3.0.1"
