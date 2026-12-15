@@ -54,10 +54,12 @@ create table if not exists public.bills (
   primary key (user_id, id)
 );
 
+-- drop-if-exists keeps the re-run safe if a previous attempt created the
+-- trigger and failed later in the file (extensions, crons).
+drop trigger if exists bills_set_modified on public.bills;
 create trigger bills_set_modified
   before insert or update on public.bills
   for each row execute function public.set_row_modified();
-
 create index if not exists bills_pull_idx on public.bills (user_id, _modified, id);
 
 -- ─── push subscriptions (server-only; never synced to the client) ───────────
@@ -140,6 +142,14 @@ grant execute on function public.delete_push_messages(bigint[]) to service_role;
 -- with the same name, so re-running this migration is safe. The drain runs
 -- every minute: ~43K invocations/month, far inside the free quota, and its
 -- wall-clock work is a small bounded batch.
+--
+-- Both extensions must exist for the jobs to work: pg_cron schedules, pg_net
+-- makes the HTTP calls. Everything before this point is guarded or
+-- idempotent, so a partial run (like the one that stopped here before the
+-- extensions existed) re-runs cleanly.
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
 
 select cron.schedule(
   'send-due-bill-reminders',
