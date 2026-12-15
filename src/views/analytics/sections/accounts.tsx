@@ -46,8 +46,8 @@ export function AccountsTab() {
                   type={account.type}
                   name={account.name}
                   color={account.color}
+                  boxSize={40}
                   className="size-10"
-                  size={18}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-medium">
@@ -122,8 +122,8 @@ export function AccountsTab() {
                   type={account.type}
                   name={account.name}
                   color={account.color}
+                  boxSize={40}
                   className="size-10"
-                  size={18}
                 />
                 <span className="min-w-0 flex-1 truncate text-base font-medium">
                   {account.name}

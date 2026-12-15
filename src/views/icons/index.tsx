@@ -1,30 +1,30 @@
+import { AccountIcon } from "@/components/common/account-icon"
 import { PROVIDERS } from "@/components/common/provider-match"
 import { LandingShell } from "@/views/landing"
 
 // Brand logos are trademarks of their respective owners; this gallery is a
-// reference of the marks bundled for account icons (files live in
-// public/accounts/).
+// reference of the marks bundled for account icons (sprite built from
+// design/provider-icons).
 
 const providers = [...PROVIDERS].sort((a, b) => a.label.localeCompare(b.label))
 
 /** The three places a logo actually appears, at the sizes the app uses. */
-function Preview({ file }: { file: string }) {
+function Preview({ name }: { name: string }) {
   const sizes = [
-    { className: "size-9 rounded-lg border p-1", note: "lists" },
-    { className: "size-7 rounded-full border p-0.5", note: "hero chips" },
-    { className: "size-16 rounded-xl border p-1.5", note: "picker" },
+    { boxSize: 36, className: "rounded-lg border", note: "lists" },
+    { boxSize: 28, className: "rounded-full border", note: "hero chips" },
+    { boxSize: 64, className: "rounded-xl border", note: "picker" },
   ]
   return (
     <div className="flex items-end gap-2">
       {sizes.map((s) => (
-        <span
+        <AccountIcon
           key={s.note}
-          title={s.note}
-          className={`inline-flex items-center justify-center bg-background ${s.className}`}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element -- tiny bundled brand mark */}
-          <img src={file} alt="" className="h-full w-full object-contain" />
-        </span>
+          type="bank"
+          name={name}
+          boxSize={s.boxSize}
+          className={s.className}
+        />
       ))}
     </div>
   )
@@ -44,9 +44,12 @@ export function IconsPage() {
               {providers.length} brands. Accounts pick these in the logo picker,
               and an account whose name matches a brand shows its mark
               automatically. To add one: drop the file in{" "}
-              <code className="text-foreground/80">public/accounts/</code> and
-              add an entry in{" "}
-              <code className="text-foreground/80">provider-match.ts</code>.
+              <code className="text-foreground/80">
+                design/provider-icons/256/
+              </code>
+              , add an entry in{" "}
+              <code className="text-foreground/80">provider-match.ts</code>, and
+              regenerate the sprite.
             </p>
           </header>
 
@@ -56,7 +59,7 @@ export function IconsPage() {
                 key={provider.id}
                 className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs"
               >
-                <Preview file={provider.file} />
+                <Preview name={provider.label} />
                 <div className="min-w-0">
                   <p className="truncate text-base font-medium">
                     {provider.label}

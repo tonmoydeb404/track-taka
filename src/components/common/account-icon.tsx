@@ -10,7 +10,10 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { matchProviderName } from "@/components/common/provider-match"
+import {
+  matchProviderName,
+  providerLogoStyle,
+} from "@/components/common/provider-match"
 import { cn } from "@/lib/utils"
 
 /** Registry of account-type icons. Keys match `AccountType` values. */
@@ -24,22 +27,26 @@ export const ACCOUNT_ICONS: Record<string, LucideIcon> = {
 
 interface AccountIconProps {
   type: string
-  /** The account name — a provider match supplies the logo. */
+  /** The account name — a provider match supplies the official logo. */
   name?: string
+  /** The square box the logo renders into (sprite scale follows it). */
+  boxSize?: number
   color?: string
   className?: string
   size?: number
 }
 
 /**
- * Rounded, tinted square holding an account's mark: a provider logo when
- * the account's name matches a known brand (bKash, BRAC Bank…), the
- * generic type glyph otherwise. Purely derived from the name — nothing
- * is stored.
+ * Rounded, tinted square holding an account's mark: the official provider
+ * logo when the account's name matches a known brand (bKash, BRAC Bank…),
+ * the generic type glyph otherwise. The logo renders from a cell of the
+ * provider sprite — no padding (safe space is baked into the artwork) — and
+ * is purely derived from the name at render time. Nothing is stored.
  */
 export function AccountIcon({
   type,
   name = "",
+  boxSize = 36,
   color,
   className,
   size = 16,
@@ -50,24 +57,18 @@ export function AccountIcon({
     return (
       <span
         className={cn(
-          "inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background p-1",
+          "inline-flex shrink-0 overflow-hidden rounded-lg border",
           className
         )}
         style={{
+          ...providerLogoStyle(provider, boxSize),
+          width: boxSize,
+          height: boxSize,
           borderColor: color ? `${color}30` : undefined,
         }}
         title={provider.label}
         aria-hidden="true"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- tiny
-            bundled brand mark; next/image adds no value at icon sizes */}
-        <img
-          src={provider.file}
-          alt=""
-          className="h-full w-full object-contain"
-          loading="lazy"
-        />
-      </span>
+      />
     )
   }
 

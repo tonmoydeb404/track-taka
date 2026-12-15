@@ -6,101 +6,67 @@
 // aliases, and the logo renders purely from the account name at render
 // time — nothing is stored.
 
-export type Provider = {
+import type { CSSProperties } from "react"
+
+export type ProviderSeed = {
   id: string
   label: string
-  /** Path under /public — served as /accounts/<file>. */
-  file: string
   /** Alternative spellings people type ("dbbl", "ebl"…). */
   aliases: string[]
 }
 
-export const PROVIDERS: Provider[] = [
-  {
-    id: "bkash",
-    label: "bKash",
-    file: "/accounts/bkash-com-logo.png",
-    aliases: [],
-  },
-  {
-    id: "nagad",
-    label: "Nagad",
-    file: "/accounts/nagad-com-bd-logo.png",
-    aliases: [],
-  },
-  {
-    id: "upay",
-    label: "Upay",
-    file: "/accounts/upaybd-com-logo.png",
-    aliases: [],
-  },
-  {
-    id: "rocket",
-    label: "Rocket",
-    file: "/accounts/rocket-icon.png",
-    aliases: ["rocket"],
-  },
+/**
+ * The sprite layout: one generated image (public/accounts/logos-sprite.png,
+ * built by scripts/generate-provider-sprite.mjs from
+ * design/provider-icons/256) holds every mark in PROVIDERS order, 256px
+ * cells, five per row. One precache entry covers all logos offline.
+ */
+export const SPRITE = {
+  file: "/accounts/logos-sprite.png",
+  cell: 256,
+  columns: 5,
+  width: 1280,
+  height: 768,
+} as const
+
+export type Provider = ProviderSeed & {
+  index: number
+  /** Sprite pixel offsets of this brand's cell. */
+  x: number
+  y: number
+}
+
+const SEEDS: ProviderSeed[] = [
+  { id: "bkash", label: "bKash", aliases: [] },
+  { id: "nagad", label: "Nagad", aliases: [] },
+  { id: "upay", label: "Upay", aliases: [] },
+  { id: "rocket", label: "Rocket", aliases: ["rocket"] },
   {
     id: "dutch-bangla-bank",
     label: "Dutch-Bangla Bank",
-    file: "/accounts/dutchbanglabank-com-logo.png",
     aliases: ["dbbl", "dbl"],
   },
-  {
-    id: "brac-bank",
-    label: "BRAC Bank",
-    file: "/accounts/bracbank-com-logo.png",
-    aliases: ["brac"],
-  },
-  {
-    id: "eastern-bank",
-    label: "Eastern Bank",
-    file: "/accounts/easternbank-com-logo.png",
-    aliases: ["ebl"],
-  },
-  {
-    id: "islami-bank",
-    label: "Islami Bank",
-    file: "/accounts/islamibankbd-com-logo.png",
-    aliases: ["ibbl"],
-  },
-  {
-    id: "sonali-bank",
-    label: "Sonali Bank",
-    file: "/accounts/sonalibank-com-bd-logo.png",
-    aliases: [],
-  },
-  {
-    id: "bank-asia",
-    label: "Bank Asia",
-    file: "/accounts/bankasia-bd-com-logo.png",
-    aliases: [],
-  },
-  {
-    id: "pubali-bank",
-    label: "Pubali Bank",
-    file: "/accounts/pubalibangla-com-logo.png",
-    aliases: [],
-  },
+  { id: "brac-bank", label: "BRAC Bank", aliases: ["brac"] },
+  { id: "eastern-bank", label: "Eastern Bank", aliases: ["ebl"] },
+  { id: "islami-bank", label: "Islami Bank", aliases: ["ibbl"] },
+  { id: "sonali-bank", label: "Sonali Bank", aliases: [] },
+  { id: "bank-asia", label: "Bank Asia", aliases: [] },
+  { id: "pubali-bank", label: "Pubali Bank", aliases: [] },
   {
     id: "nrb-commercial-bank",
     label: "NRB Commercial Bank",
-    file: "/accounts/nrbcommercialbank-com-logo.png",
     aliases: ["nrb"],
   },
-  {
-    id: "janata-bank",
-    label: "Janata Bank",
-    file: "/accounts/jb-com-bd-logo.png",
-    aliases: ["jb"],
-  },
-  {
-    id: "visa",
-    label: "Visa",
-    file: "/accounts/visa-com-logo.png",
-    aliases: [],
-  },
+  { id: "janata-bank", label: "Janata Bank", aliases: ["jb"] },
+  { id: "visa", label: "Visa", aliases: [] },
 ]
+
+export const PROVIDERS: Provider[] = SEEDS.map((seed, index) => ({
+  ...seed,
+  index,
+  x: (index % SPRITE.columns) * SPRITE.cell,
+  y: Math.floor(index / SPRITE.columns) * SPRITE.cell,
+}))
 
 export type ProviderNameSuggestion = {
   /** The canonical label — accepting it also names the account properly. */
@@ -161,4 +127,22 @@ export function providerNameSuggestions(
 export function matchProviderName(name: string): Provider | null {
   const key = normalize(name)
   return BY_NORMALIZED_NAME.get(key) ?? null
+}
+
+/**
+ * CSS for rendering a provider's cell from the sprite inside a
+ * `boxSize`-px square (the artwork has its own safe space — add no
+ * padding). Crisp at every density: the 256px cells downscale, never up.
+ */
+export function providerLogoStyle(
+  provider: Provider,
+  boxSize: number
+): CSSProperties {
+  const scale = boxSize / SPRITE.cell
+  return {
+    backgroundImage: `url(${SPRITE.file})`,
+    backgroundSize: `${SPRITE.width * scale}px ${SPRITE.height * scale}px`,
+    backgroundPosition: `-${provider.x * scale}px -${provider.y * scale}px`,
+    backgroundRepeat: "no-repeat",
+  }
 }

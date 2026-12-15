@@ -77,7 +77,7 @@ export function BalanceHero({
                     type={a.type}
                     name={a.name}
                     color={a.color}
-                    size={13}
+                    boxSize={28}
                     className="size-7 rounded-full"
                   />
                 </span>
