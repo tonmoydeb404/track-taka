@@ -188,12 +188,14 @@ function fromExisting(brand) {
   } catch {
     throw new Error("no previous output")
   }
-  if (!new RegExp(`"${brand.id}": \\{`).test(current)) {
+  // The committed file may have been reformatted (prettier drops the quotes
+  // around registry keys), so accept both shapes.
+  if (!new RegExp(`"?${brand.id}"?:\\s*\\{`).test(current)) {
     throw new Error("brand not in previous output")
   }
   const name = pascal(brand.id)
   const match = new RegExp(
-    `const ${name}_(SVG|PNG) = ("(?:[^"\\\\]|\\\\.)*")`
+    `const ${name}_(SVG|PNG) =\\s*("(?:[^"\\\\]|\\\\.)*")`
   ).exec(current)
   if (!match) throw new Error("art not found in previous output")
   if (match[1] === "SVG") {
@@ -340,6 +342,8 @@ export type ProviderIconMeta = {
   label: string
   /** Alternative spellings people type ("dbbl", "scb"…), lowercase-agnostic. */
   aliases: string[]
+  /** True when the artwork is a sanitised vector, false for a raster mark. */
+  vector: boolean
   /** Renders inside the account icon box; fills whatever box it gets. */
   Component: () => ReactElement
 }
@@ -355,7 +359,7 @@ ${entries
         e.brand.id
       )}, label: ${JSON.stringify(e.brand.label)}, aliases: ${JSON.stringify(
         e.brand.aliases ?? []
-      )}, Component: ${pascalFor(e.brand)} },`
+      )}, vector: ${e.kind === "svg"}, Component: ${pascalFor(e.brand)} },`
   )
   .join("\n")}
 }

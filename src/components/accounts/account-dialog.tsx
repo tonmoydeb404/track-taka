@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 
 import { ExpressionHint } from "@/components/common/expression-hint"
@@ -316,8 +317,15 @@ export function AccountDialog({
               })}
             </div>
             <p className="text-xs text-muted-foreground">
-              Optional — a provider mark instead of the generic icon. Missing a
-              brand? It can be added to the icon list.
+              Optional — a provider mark instead of the generic icon.{" "}
+              <Link
+                href="/icons"
+                target="_blank"
+                className="text-primary hover:underline"
+              >
+                See all logos
+              </Link>
+              . Missing a brand? It can be added to the icon list.
             </p>
           </div>
 
