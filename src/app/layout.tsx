@@ -64,7 +64,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      {/* suppressHydrationWarning on body too: browser extensions (e.g.
+          shortcut helpers) inject attributes like cz-shortcut-listen into
+          <body> before React hydrates, which would flag a false mismatch. */}
       <body
+        suppressHydrationWarning
         className={`${manrope.variable} ${bengali.variable} bg-background font-sans text-foreground antialiased`}
       >
         <NextTopLoader
