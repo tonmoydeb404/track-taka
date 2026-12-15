@@ -35,6 +35,12 @@ export const PROVIDERS: Provider[] = [
     aliases: [],
   },
   {
+    id: "rocket",
+    label: "Rocket",
+    file: "/accounts/rocket-icon.png",
+    aliases: ["rocket"],
+  },
+  {
     id: "dutch-bangla-bank",
     label: "Dutch-Bangla Bank",
     file: "/accounts/dutchbanglabank-com-logo.png",
