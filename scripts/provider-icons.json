@@ -74,14 +74,16 @@
       "article": "Dutch-Bangla Bank",
       "domain": "dutchbanglabank.com",
       "wiki": "Dutch-Bangla Bank logo.svg",
-      "color": "#e31837"
+      "color": "#e31837",
+      "aliases": ["dbbl", "dbl"]
     },
     {
       "id": "brac-bank",
       "label": "BRAC Bank",
       "domain": "bracbank.com",
       "wiki": "BRAC Bank logo.svg",
-      "color": "#f6921e"
+      "color": "#f6921e",
+      "aliases": ["brac"]
     },
     {
       "id": "city-bank",
@@ -89,7 +91,8 @@
       "domain": "citybank.com.bd",
       "wiki": "City Bank logo.svg",
       "avoid": ["london", "new york"],
-      "color": "#ec1c24"
+      "color": "#ec1c24",
+      "aliases": ["citybank"]
     },
     {
       "id": "eastern-bank",
@@ -97,7 +100,8 @@
       "domain": "ebl.com.bd",
       "wiki": "Eastern Bank logo.svg",
       "avoid": ["massachusetts"],
-      "color": "#00539f"
+      "color": "#00539f",
+      "aliases": ["ebl"]
     },
     {
       "id": "pubali-bank",
@@ -111,14 +115,16 @@
       "label": "Islami Bank",
       "domain": "islamibankbd.com",
       "wiki": "Islami Bank logo.svg",
-      "color": "#00693e"
+      "color": "#00693e",
+      "aliases": ["ibbl"]
     },
     {
       "id": "ucb",
       "label": "UCB",
       "domain": "ucbl.com",
       "wiki": "United Commercial Bank logo.svg",
-      "color": "#e4002b"
+      "color": "#e4002b",
+      "aliases": ["united commercial bank"]
     },
     {
       "id": "sonali-bank",
@@ -153,7 +159,8 @@
       "label": "Mutual Trust Bank",
       "domain": "mtb.com.bd",
       "wiki": "Mutual Trust Bank logo.svg",
-      "color": "#003da5"
+      "color": "#003da5",
+      "aliases": ["mtb"]
     },
     {
       "id": "trust-bank",
@@ -189,7 +196,8 @@
       "label": "Standard Chartered",
       "domain": "sc.com",
       "wiki": "Standard Chartered logo.svg",
-      "color": "#0473ea"
+      "color": "#0473ea",
+      "aliases": ["scb"]
     },
     {
       "id": "hsbc",

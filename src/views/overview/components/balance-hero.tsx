@@ -76,6 +76,7 @@ export function BalanceHero({
                   <AccountIcon
                     type={a.type}
                     icon={a.icon}
+                    name={a.name}
                     color={a.color}
                     size={13}
                     className="size-7 rounded-full"

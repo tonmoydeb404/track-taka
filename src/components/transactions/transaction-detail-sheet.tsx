@@ -173,6 +173,7 @@ export function TransactionDetailSheet() {
                   <AccountIcon
                     type={account.type}
                     icon={account.icon}
+                    name={account.name}
                     color={account.color}
                     size={13}
                   />
@@ -189,6 +190,7 @@ export function TransactionDetailSheet() {
                     <AccountIcon
                       type={toAccount.type}
                       icon={toAccount.icon}
+                      name={toAccount.name}
                       color={toAccount.color}
                       size={13}
                     />

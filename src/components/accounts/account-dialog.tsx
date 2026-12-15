@@ -34,6 +34,11 @@ import { cn } from "@/lib/utils"
 
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, PRESET_COLORS } from "@/lib/domain"
 import { PROVIDER_ICONS } from "@/components/common/provider-icons.generated"
+import {
+  matchProviderName,
+  providerNameSuggestions,
+} from "@/components/common/provider-match"
+import { NoteSuggestions } from "@/components/common/note-suggestions"
 
 interface AccountFormState {
   name: string
@@ -84,6 +89,28 @@ export function AccountDialog({
   }>({})
 
   const isPerson = form.type === "person"
+
+  // Name suggestions from the provider registry: typing "bka" offers
+  // "bKash", accepting it names the account canonically and attaches the
+  // logo. Typing the full name (or alias) attaches the logo silently.
+  const [nameFocused, setNameFocused] = useState(false)
+  const [nameHighlighted, setNameHighlighted] = useState(0)
+  const [nameDismissed, setNameDismissed] = useState(false)
+  const nameSuggestions =
+    nameFocused && !nameDismissed ? providerNameSuggestions(form.name) : []
+
+  const changeName = (value: string) => {
+    const match = matchProviderName(value)
+    setForm((f) => ({
+      ...f,
+      name: value,
+      // An exact provider match lights up the logo; a later manual pick in
+      // the Logo section overrides it.
+      icon: match ? match.id : f.icon,
+    }))
+    setNameHighlighted(0)
+    if (nameDismissed) setNameDismissed(false)
+  }
 
   const save = async () => {
     const nextErrors: typeof errors = {}
@@ -141,15 +168,71 @@ export function AccountDialog({
         </ResponsiveDialogHeader>
 
         <ResponsiveDialogBody className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
+          <div className="relative flex flex-col gap-1.5">
             <Label htmlFor="account-name">Name</Label>
             <Input
               id="account-name"
               placeholder={isPerson ? "e.g. Rakib" : "e.g. bKash, Cash wallet"}
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => changeName(e.target.value)}
+              onFocus={() => {
+                setNameFocused(true)
+                setNameHighlighted(0)
+                setNameDismissed(false)
+              }}
+              onBlur={() => setNameFocused(false)}
+              onKeyDown={(e) => {
+                if (!nameFocused || nameSuggestions.length === 0) return
+                if (e.key === "ArrowDown") {
+                  e.preventDefault()
+                  setNameHighlighted((h) =>
+                    Math.min(h + 1, nameSuggestions.length - 1)
+                  )
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault()
+                  setNameHighlighted((h) => Math.max(h - 1, 0))
+                } else if (e.key === "Enter") {
+                  e.preventDefault()
+                  const picked =
+                    nameSuggestions[
+                      Math.min(nameHighlighted, nameSuggestions.length - 1)
+                    ]
+                  if (picked) {
+                    setForm((f) => ({
+                      ...f,
+                      name: picked.text,
+                      icon: picked.id,
+                    }))
+                    setNameDismissed(true)
+                  }
+                } else if (e.key === "Escape") {
+                  e.preventDefault()
+                  setNameDismissed(true)
+                }
+              }}
               aria-invalid={!!errors.name}
+              aria-autocomplete="list"
+              aria-expanded={
+                nameFocused && nameSuggestions.length > 0 ? true : undefined
+              }
             />
+            {nameFocused && nameSuggestions.length > 0 ? (
+              <NoteSuggestions
+                suggestions={nameSuggestions}
+                highlightedIndex={nameHighlighted}
+                onSelect={(text) => {
+                  const provider = Object.values(PROVIDER_ICONS).find(
+                    (p) => p.label === text
+                  )
+                  setForm((f) => ({
+                    ...f,
+                    name: text,
+                    icon: provider?.id ?? f.icon,
+                  }))
+                  setNameDismissed(true)
+                }}
+              />
+            ) : null}
             {errors.name ? (
               <p className="text-xs text-destructive">{errors.name}</p>
             ) : null}

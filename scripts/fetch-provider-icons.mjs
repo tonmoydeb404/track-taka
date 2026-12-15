@@ -338,6 +338,8 @@ import type { ReactElement } from "react"
 export type ProviderIconMeta = {
   id: string
   label: string
+  /** Alternative spellings people type ("dbbl", "scb"…), lowercase-agnostic. */
+  aliases: string[]
   /** Renders inside the account icon box; fills whatever box it gets. */
   Component: () => ReactElement
 }
@@ -351,9 +353,9 @@ ${entries
     (e) =>
       `  ${JSON.stringify(e.brand.id)}: { id: ${JSON.stringify(
         e.brand.id
-      )}, label: ${JSON.stringify(e.brand.label)}, Component: ${pascalFor(
-        e.brand
-      )} },`
+      )}, label: ${JSON.stringify(e.brand.label)}, aliases: ${JSON.stringify(
+        e.brand.aliases ?? []
+      )}, Component: ${pascalFor(e.brand)} },`
   )
   .join("\n")}
 }

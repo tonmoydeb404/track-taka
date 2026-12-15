@@ -4,24 +4,24 @@
 //   rocket               commons:search
 //   upay                 commons:Upay logo.svg
 //   ok-wallet            previous run
-//   mcash                commons:search
-//   telecash             previous run
+//   mcash                previous run
+//   telecash             commons:search
 //   dutch-bangla-bank    commons:search
 //   brac-bank            previous run
-//   city-bank            previous run
+//   city-bank            commons:search
 //   eastern-bank         commons:search
-//   islami-bank          commons:search
+//   islami-bank          previous run
 //   ucb                  commons:search
 //   sonali-bank          commons:search
-//   janata-bank          previous run
+//   janata-bank          commons:search
 //   agrani-bank          previous run
-//   prime-bank           previous run
+//   prime-bank           commons:search
 //   mutual-trust-bank    commons:search
 //   trust-bank           commons:search
 //   bank-asia            commons:search
-//   southeast-bank       previous run
+//   southeast-bank       commons:search
 //   standard-chartered   previous run
-//   hsbc                 previous run
+//   hsbc                 commons:search
 //   visa                 commons:Visa Inc. logo.svg
 //   mastercard           commons:Mastercard logo.svg
 
@@ -35,6 +35,8 @@ import type { ReactElement } from "react"
 export type ProviderIconMeta = {
   id: string
   label: string
+  /** Alternative spellings people type ("dbbl", "scb"…), lowercase-agnostic. */
+  aliases: string[]
   /** Renders inside the account icon box; fills whatever box it gets. */
   Component: () => ReactElement
 }
@@ -307,13 +309,15 @@ function StandardCharteredLogo() {
   )
 }
 
-const HsbcLogo_PNG =
-  "data:image/png;base64,AAABAAEAEBAQAAEABAAoAQAAFgAAACgAAAAQAAAAIAAAAAEABAAAAAAAgAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAA////AAAA3gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiIiIiIgAAAiEiIiISIAAiIRIiIRIiAiIhESIREiIiIiERIhESIiAiIRIiIRIiAAIhIiIiEiAAACIiIiIiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//wAA//8AAP//AAD//wAA4AcAAMADAACAAQAAAAAAAAAAAACAAQAAwAMAAOAHAAD//wAA//8AAP//AAD//wAA"
+const HsbcLogo_SVG =
+  '<svg version="1.1" id="HSBC_MASTERBRAND_UK_WW_RGB" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"\n\t x="0px" y="0px" viewBox="0 0 392.1 85" style="enable-background:new 0 0 392.1 85;" xml:space="preserve">\n<style type="text/css">\n\t.st0{fill:#FFFFFF;}\n\t.st1{fill:#DB0011;}\n</style>\n\n<polygon class="st0" points="128.9,0 43.9,0 1.4,42.5 43.9,85 128.9,85 171.5,42.5 "/>\n<polygon class="st1" points="171.5,42.5 128.9,0 128.9,85 "/>\n<polygon class="st1" points="86.4,42.5 128.9,0 43.9,0 "/>\n<polygon class="st1" points="1.4,42.5 43.9,85 43.9,0 "/>\n<polygon class="st1" points="86.4,42.5 43.9,85 128.9,85 "/>\n<path d="M208.8,45.1h-15.4v15.2h-7.7V24.7h7.7v14.6h15.4V24.7h7.7v35.6h-7.7L208.8,45.1z"/>\n<path d="M235,61c-7.7,0-14-3.1-14.1-11.6h7.7c0.1,3.8,2.3,6.1,6.5,6.1c3.1,0,6.7-1.6,6.7-5.1c0-2.8-2.4-3.6-6.4-4.8l-2.6-0.7\n\tc-5.6-1.6-11.2-3.8-11.2-10.2c0-7.9,7.4-10.6,14.1-10.6c6.9,0,12.9,2.4,13,10.3h-7.7c-0.3-3.2-2.2-5.1-5.8-5.1\n\tc-2.9,0-5.7,1.5-5.7,4.7c0,2.6,2.4,3.4,7.4,5l3,0.9c6.1,1.9,10,4,10,10C249.9,57.9,242,61,235,61z"/>\n<path d="M254.2,24.7h12.4c2.3-0.1,4.7,0,7,0.4c4.3,1,7.6,3.8,7.6,8.6c0,4.6-2.9,6.9-7.1,8c4.8,0.9,8.4,3.3,8.4,8.6\n\tc0,8.1-8,9.9-14.2,9.9h-14L254.2,24.7z M266.6,39.5c3.4,0,6.9-0.7,6.9-4.8c0-3.7-3.2-4.7-6.4-4.7h-5.4v9.5H266.6z M267.3,55\n\tc3.6,0,7.1-0.8,7.1-5.2s-3-5.2-6.7-5.2h-6.1V55H267.3z"/>\n<path d="M302.6,61c-11.5,0-16.6-7.3-16.6-18.2s5.7-18.8,17-18.8c7.1,0,14,3.2,14.2,11.2h-8c-0.4-3.6-2.8-5.4-6.2-5.4\n\tc-7,0-9.1,7.5-9.1,13.2c0,5.7,2.1,12.3,8.8,12.3c3.5,0,6.1-1.9,6.6-5.5h8C316.5,58,310,61,302.6,61z"/>\n<path d="M345.2,60.9c-8.8,0-13.6-4.9-13.6-13.6V24.7h3.4v21.4c0,2.8,0,5.6,1.6,8c1.9,2.9,5.4,4.1,8.7,4.1c3.9,0,7.7-1.7,9.4-5.4\n\tc0.8-2.1,1.1-4.4,0.9-6.7V24.7h3.4v22.5C358.8,55.7,353.7,60.9,345.2,60.9z"/>\n<path d="M365.8,24.7h3.2v35.6h-3.2V24.7z M369.2,41l15.9-16.3h4.3l-16.3,16.1l18,19.6h-4.4L369.2,41z"/>\n</svg>'
 
 function HsbcLogo() {
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- tiny embedded brand mark
-    <img src={HsbcLogo_PNG} alt="" className="h-full w-full object-contain" />
+    <span
+      className="block h-full w-full [&>svg]:h-full [&>svg]:w-full"
+      dangerouslySetInnerHTML={{ __html: HsbcLogo_SVG }}
+    />
   )
 }
 
@@ -342,77 +346,119 @@ function MastercardLogo() {
 }
 
 export const PROVIDER_ICONS: Record<string, ProviderIconMeta> = {
-  bkash: { id: "bkash", label: "bKash", Component: BkashLogo },
-  nagad: { id: "nagad", label: "Nagad", Component: NagadLogo },
-  rocket: { id: "rocket", label: "Rocket", Component: RocketLogo },
-  upay: { id: "upay", label: "Upay", Component: UpayLogo },
-  "ok-wallet": { id: "ok-wallet", label: "OK Wallet", Component: OkWalletLogo },
-  mcash: { id: "mcash", label: "mCash", Component: McashLogo },
-  telecash: { id: "telecash", label: "TeleCash", Component: TelecashLogo },
+  bkash: { id: "bkash", label: "bKash", aliases: [], Component: BkashLogo },
+  nagad: { id: "nagad", label: "Nagad", aliases: [], Component: NagadLogo },
+  rocket: { id: "rocket", label: "Rocket", aliases: [], Component: RocketLogo },
+  upay: { id: "upay", label: "Upay", aliases: [], Component: UpayLogo },
+  "ok-wallet": {
+    id: "ok-wallet",
+    label: "OK Wallet",
+    aliases: [],
+    Component: OkWalletLogo,
+  },
+  mcash: { id: "mcash", label: "mCash", aliases: [], Component: McashLogo },
+  telecash: {
+    id: "telecash",
+    label: "TeleCash",
+    aliases: [],
+    Component: TelecashLogo,
+  },
   "dutch-bangla-bank": {
     id: "dutch-bangla-bank",
     label: "Dutch-Bangla Bank",
+    aliases: ["dbbl", "dbl"],
     Component: DutchBanglaBankLogo,
   },
-  "brac-bank": { id: "brac-bank", label: "BRAC Bank", Component: BracBankLogo },
-  "city-bank": { id: "city-bank", label: "City Bank", Component: CityBankLogo },
+  "brac-bank": {
+    id: "brac-bank",
+    label: "BRAC Bank",
+    aliases: ["brac"],
+    Component: BracBankLogo,
+  },
+  "city-bank": {
+    id: "city-bank",
+    label: "City Bank",
+    aliases: ["citybank"],
+    Component: CityBankLogo,
+  },
   "eastern-bank": {
     id: "eastern-bank",
     label: "Eastern Bank",
+    aliases: ["ebl"],
     Component: EasternBankLogo,
   },
   "islami-bank": {
     id: "islami-bank",
     label: "Islami Bank",
+    aliases: ["ibbl"],
     Component: IslamiBankLogo,
   },
-  ucb: { id: "ucb", label: "UCB", Component: UcbLogo },
+  ucb: {
+    id: "ucb",
+    label: "UCB",
+    aliases: ["united commercial bank"],
+    Component: UcbLogo,
+  },
   "sonali-bank": {
     id: "sonali-bank",
     label: "Sonali Bank",
+    aliases: [],
     Component: SonaliBankLogo,
   },
   "janata-bank": {
     id: "janata-bank",
     label: "Janata Bank",
+    aliases: [],
     Component: JanataBankLogo,
   },
   "agrani-bank": {
     id: "agrani-bank",
     label: "Agrani Bank",
+    aliases: [],
     Component: AgraniBankLogo,
   },
   "prime-bank": {
     id: "prime-bank",
     label: "Prime Bank",
+    aliases: [],
     Component: PrimeBankLogo,
   },
   "mutual-trust-bank": {
     id: "mutual-trust-bank",
     label: "Mutual Trust Bank",
+    aliases: ["mtb"],
     Component: MutualTrustBankLogo,
   },
   "trust-bank": {
     id: "trust-bank",
     label: "Trust Bank",
+    aliases: [],
     Component: TrustBankLogo,
   },
-  "bank-asia": { id: "bank-asia", label: "Bank Asia", Component: BankAsiaLogo },
+  "bank-asia": {
+    id: "bank-asia",
+    label: "Bank Asia",
+    aliases: [],
+    Component: BankAsiaLogo,
+  },
   "southeast-bank": {
     id: "southeast-bank",
     label: "Southeast Bank",
+    aliases: [],
     Component: SoutheastBankLogo,
   },
   "standard-chartered": {
     id: "standard-chartered",
     label: "Standard Chartered",
+    aliases: ["scb"],
     Component: StandardCharteredLogo,
   },
-  hsbc: { id: "hsbc", label: "HSBC", Component: HsbcLogo },
-  visa: { id: "visa", label: "Visa", Component: VisaLogo },
+  hsbc: { id: "hsbc", label: "HSBC", aliases: [], Component: HsbcLogo },
+  visa: { id: "visa", label: "Visa", aliases: [], Component: VisaLogo },
   mastercard: {
     id: "mastercard",
     label: "Mastercard",
+    aliases: [],
     Component: MastercardLogo,
   },
 }

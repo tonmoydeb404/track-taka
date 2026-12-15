@@ -45,6 +45,7 @@ export function AccountsTab() {
                 <AccountIcon
                   type={account.type}
                   icon={account.icon}
+                  name={account.name}
                   color={account.color}
                   className="size-10"
                   size={18}
@@ -121,6 +122,7 @@ export function AccountsTab() {
                 <AccountIcon
                   type={account.type}
                   icon={account.icon}
+                  name={account.name}
                   color={account.color}
                   className="size-10"
                   size={18}

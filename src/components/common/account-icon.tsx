@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { PROVIDER_ICONS } from "@/components/common/provider-icons.generated"
+import { resolveProviderIcon } from "@/components/common/provider-match"
 import { cn } from "@/lib/utils"
 
 /** Registry of account-type icons. Keys match `AccountType` values. */
@@ -24,25 +25,31 @@ export const ACCOUNT_ICONS: Record<string, LucideIcon> = {
 
 interface AccountIconProps {
   type: string
-  /** Provider logo id (PROVIDER_ICONS); null/unknown falls back to `type`. */
+  /** Provider logo id (PROVIDER_ICONS); null/unknown falls back to `name`. */
   icon?: string | null
+  /** The account name — a provider match supplies a logo when none stored. */
+  name?: string
   color?: string
   className?: string
   size?: number
 }
 
 /**
- * Rounded, tinted square holding an account's mark: the chosen provider logo
- * when there is one, the generic type glyph otherwise.
+ * Rounded, tinted square holding an account's mark: the chosen provider
+ * logo, else a logo matching the account's name, else the generic type
+ * glyph. The name fallback means accounts named "bKash" carry their mark
+ * without anything being stored.
  */
 export function AccountIcon({
   type,
   icon,
+  name = "",
   color,
   className,
   size = 16,
 }: AccountIconProps) {
-  const provider = icon ? PROVIDER_ICONS[icon] : undefined
+  const providerId = resolveProviderIcon(icon, name)
+  const provider = providerId ? PROVIDER_ICONS[providerId] : undefined
 
   if (provider) {
     return (
