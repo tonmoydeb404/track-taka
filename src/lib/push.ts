@@ -5,19 +5,23 @@
 // protocol with VAPID keys — no third-party service and nothing to pay for.
 //
 // iOS only permits push for the PWA once it is installed to the Home Screen
-// (iOS 16.4+); `pushSupport` reports that so the UI can explain it instead
-// of failing mysteriously.
+// (iOS 16.4+) — in a browser tab PushManager and Notification don't even
+// exist. `pushSupport` therefore reports that install requirement BEFORE
+// probing capabilities, so the UI can offer the install path instead of a
+// misleading "this browser does not support push notifications".
 
-import { getSupabaseClient } from "@/lib/auth/client"
-import { SUPABASE_PROJECT_URL } from "@/lib/auth/client"
+import { getSupabaseClient, SUPABASE_PROJECT_URL } from "@/lib/auth/client"
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""
 
 export type PushSupport =
-  | { supported: true; iosNeedsInstall: boolean }
-  | { supported: false; reason: "insecure" | "no-push" | "no-service-worker" }
+  | { supported: true }
+  | {
+      supported: false
+      reason: "insecure" | "no-push" | "no-service-worker" | "ios-install"
+    }
 
-/** iOS detection for the install-to-home-screen hint. */
+/** iOS detection, including iPadOS 13+ reporting itself as a Mac. */
 function isIos(): boolean {
   if (typeof navigator === "undefined") return false
   return (
@@ -26,9 +30,44 @@ function isIos(): boolean {
   )
 }
 
+/** The app runs as an installed app (Home Screen web app on iOS, a desktop
+ * install or standalone Android elsewhere). */
+function isStandalone(): boolean {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: minimal-ui)").matches ||
+    window.matchMedia("(display-mode: fullscreen)").matches ||
+    (navigator as { standalone?: boolean }).standalone === true
+  )
+}
+
+/**
+ * getRegistration() resolves null while the registrar is still mid-flight on
+ * a first visit. A short bounded wait keeps that race from flipping the UI
+ * into a wrong "not supported" state; dev (which never registers a worker)
+ * still terminates within ~1.5s.
+ */
+async function findServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const registration = await navigator.serviceWorker.getRegistration()
+    if (registration) return registration
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  return null
+}
+
 export async function pushSupport(): Promise<PushSupport> {
   if (typeof window === "undefined") {
     return { supported: false, reason: "no-push" }
+  }
+  if (!window.isSecureContext) {
+    return { supported: false, reason: "insecure" }
+  }
+  // iOS gates Web Push behind the installed app: in a tab the push APIs are
+  // undefined, so this check must come before the capability probe or the
+  // card would say "not supported" instead of offering install.
+  if (isIos() && !isStandalone()) {
+    return { supported: false, reason: "ios-install" }
   }
   if (
     !VAPID_PUBLIC_KEY ||
@@ -37,22 +76,13 @@ export async function pushSupport(): Promise<PushSupport> {
   ) {
     return { supported: false, reason: "no-push" }
   }
-  if (!window.isSecureContext) {
-    return { supported: false, reason: "insecure" }
-  }
   try {
-    const registration = await navigator.serviceWorker.getRegistration()
+    const registration = await findServiceWorker()
     if (!registration) return { supported: false, reason: "no-service-worker" }
   } catch {
     return { supported: false, reason: "no-service-worker" }
   }
-  const installed =
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as { standalone?: boolean }).standalone === true
-  return {
-    supported: true,
-    iosNeedsInstall: isIos() && !installed,
-  }
+  return { supported: true }
 }
 
 /** Current permission without prompting. */
@@ -72,7 +102,7 @@ export async function getPushSubscription(): Promise<PushSubscriptionJSON | null
 }
 
 async function serviceWorkerReady(): Promise<ServiceWorkerRegistration> {
-  const registration = await navigator.serviceWorker.getRegistration()
+  const registration = await findServiceWorker()
   if (!registration) {
     throw new Error("The app is still registering its service worker")
   }
@@ -84,6 +114,109 @@ function vapidApplicationServerKey(): Uint8Array<ArrayBuffer> {
   const key = new Uint8Array(new ArrayBuffer(raw.length))
   for (let i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i)
   return key
+}
+
+function firstMatch(
+  ua: string,
+  pairs: ReadonlyArray<readonly [RegExp, string]>
+): string | null {
+  for (const [pattern, label] of pairs) {
+    if (pattern.test(ua)) return label
+  }
+  return null
+}
+
+/** Chromium's User-Agent Client Hints — not in the standard DOM types, and
+ * absent on Safari/Firefox (and every iOS browser, which are all WebKit). */
+type UADataHints = { model?: string; platformVersion?: string }
+type UAData = {
+  platform: string
+  getHighEntropyValues(hints: string[]): Promise<UADataHints>
+}
+
+function browserLabel(ua: string): string {
+  // iOS browsers all share WebKit, so their brand tokens (CriOS, …) must be
+  // matched before the generic Safari fallback; SamsungBrowser and EdgA/
+  // (Edge on Android) carry a Chrome/ token and must match before it too.
+  return (
+    firstMatch(ua, [
+      [/EdgiOS\//, "Edge"],
+      [/FxiOS\//, "Firefox"],
+      [/CriOS\//, "Chrome"],
+      [/EdgA?\//, "Edge"],
+      [/SamsungBrowser\//, "Samsung Internet"],
+      [/OPR\//, "Opera"],
+      [/Firefox\//, "Firefox"],
+      [/Chrome\//, "Chrome"],
+      [/Safari\//, "Safari"],
+    ]) ?? "Browser"
+  )
+}
+
+/** Windows 11 reports platformVersion ≥ 13 through client hints; Windows 10
+ * reports 1.x–12.x. */
+function windowsLabel(platformVersion?: string): string {
+  const major = Number.parseInt(platformVersion?.split(".")[0] ?? "", 10)
+  return Number.isFinite(major) && major >= 13 ? "Windows 11" : "Windows 10"
+}
+
+/** Android hands back marketing names ("Pixel 8") or factory codes
+ * ("SM-S918B"); give Samsung codes their brand so rows stay readable. */
+function modelLabel(model: string): string {
+  const trimmed = model.trim()
+  if (!trimmed) return "Android"
+  if (/^SM-[A-Z]\d{4}[A-Z]?$/i.test(trimmed)) {
+    return `Samsung ${trimmed.toUpperCase()}`
+  }
+  return trimmed
+}
+
+/**
+ * A short human-readable label for this device, stored with the subscription
+ * so Settings → Notifications can tell devices apart. Chromium answers with
+ * the real device model (Android) or the Windows edition via high-entropy
+ * client hints; everything else falls back to the user agent, where
+ * iPhone/iPad is as specific as the platform allows. Two same-browser
+ * same-platform devices can still collide — the per-device nickname covers
+ * those.
+ */
+async function deviceLabel(): Promise<string> {
+  const ua = navigator.userAgent
+  const browser = browserLabel(ua)
+
+  const uaData = (navigator as Navigator & { userAgentData?: UAData })
+    .userAgentData
+  if (uaData?.getHighEntropyValues) {
+    try {
+      const hints = await uaData.getHighEntropyValues([
+        "model",
+        "platformVersion",
+      ])
+      if (uaData.platform === "Android" && hints.model) {
+        return `${browser} · ${modelLabel(hints.model)}`
+      }
+      if (uaData.platform === "Windows") {
+        return `${browser} · ${windowsLabel(hints.platformVersion)}`
+      }
+      // macOS/Linux expose no model hint — fall through to the UA.
+    } catch {
+      // Hints denied or failed — fall through to the user agent.
+    }
+  }
+
+  const platform =
+    firstMatch(ua, [
+      [/iPhone|iPod/, "iPhone"],
+      [/iPad/, "iPad"],
+      [/Android/, "Android"],
+      [/Windows/, "Windows"],
+      [/Macintosh/, "Mac"],
+      [/Linux/, "Linux"],
+    ]) ??
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1
+      ? "iPad" // iPadOS 13+ reports itself as a Mac
+      : "Computer")
+  return `${browser} · ${platform}`
 }
 
 /**
@@ -129,6 +262,7 @@ export async function enablePush(): Promise<void> {
       p256dh: String(json.keys?.p256dh ?? ""),
       auth: String(json.keys?.auth ?? ""),
       secret,
+      device_name: await deviceLabel(),
     },
     { onConflict: "endpoint" }
   )
@@ -174,6 +308,7 @@ export async function refreshPushSubscription(): Promise<void> {
     .update({
       p256dh: String(sub.toJSON().keys?.p256dh ?? ""),
       auth: String(sub.toJSON().keys?.auth ?? ""),
+      device_name: await deviceLabel(),
     })
     .eq("endpoint", sub.endpoint)
 }

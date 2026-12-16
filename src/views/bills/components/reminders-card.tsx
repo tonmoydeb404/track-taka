@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { BellOff, BellRing, Loader2, LogIn } from "lucide-react"
+import { BellOff, BellRing, Download, Loader2, LogIn } from "lucide-react"
 
+import { showInstallGuide } from "@/components/pwa"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth"
 import { getSupabaseClient, isAuthConfigured } from "@/lib/auth/client"
@@ -35,6 +36,8 @@ const REASON_TEXT: Record<string, string> = {
  * The push toggle for bill reminders. Requires a signed-in account (the
  * subscription is stored against it) and requests permission on a tap
  * (never on load), then subscribes this device for the daily cron.
+ * On iOS the push APIs only exist in the installed Home Screen app, so the
+ * card routes through the install guide first.
  */
 export function RemindersCard({ className }: { className?: string }) {
   const auth = useAuth()
@@ -62,14 +65,16 @@ export function RemindersCard({ className }: { className?: string }) {
       if (cancelled) return
       setPermission(notificationPermission())
       if (!support.supported) {
-        setPhase({
-          kind: "unsupported",
-          reason: REASON_TEXT[support.reason] ?? "",
-        })
-        return
-      }
-      if (support.iosNeedsInstall) {
-        setPhase({ kind: "needs-install" })
+        if (support.reason === "ios-install") {
+          // iOS in a tab: install first, then enabling works directly in
+          // the installed app.
+          setPhase({ kind: "needs-install" })
+        } else {
+          setPhase({
+            kind: "unsupported",
+            reason: REASON_TEXT[support.reason] ?? "",
+          })
+        }
         return
       }
       if (signedOut) {
@@ -187,10 +192,20 @@ export function RemindersCard({ className }: { className?: string }) {
         </p>
       ) : null}
       {phase.kind === "needs-install" ? (
-        <p className="mt-3 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-          On iPhone, reminders need the app installed: open the browser menu and
-          choose “Add to Home Screen”, then come back here.
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+          <span>
+            On iPhone, reminders need the app installed: add Track Taka to your
+            Home Screen, then come back here to enable them.
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void showInstallGuide()}
+          >
+            <Download aria-hidden="true" />
+            Install app
+          </Button>
+        </div>
       ) : null}
       {phase.kind === "off" && permission === "denied" ? (
         <p className="mt-3 rounded-lg bg-expense/10 px-3 py-2.5 text-sm text-expense">
