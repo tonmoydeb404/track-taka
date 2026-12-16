@@ -28,7 +28,12 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
-import { useAccountActions, useSettings, useSettingsActions } from "@/hooks"
+import {
+  useAccountActions,
+  useMoneyInput,
+  useSettings,
+  useSettingsActions,
+} from "@/hooks"
 import { useAuth } from "@/lib/auth"
 import { isAuthConfigured } from "@/lib/auth/client"
 import type { AccountType, ThemeMode, WeekStart } from "@/lib/db"
@@ -37,7 +42,6 @@ import {
   ACCOUNT_TYPE_LABELS,
   PRESET_COLORS,
   parseMoneyInput,
-  sanitizeMoneyExpression,
 } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
@@ -84,6 +88,9 @@ export function OnboardingDialog() {
     type: "cash",
     openingBalance: "0",
   })
+  const openingBalanceInput = useMoneyInput(account.openingBalance, (v) =>
+    setAccount((f) => ({ ...f, openingBalance: v }))
+  )
   const [errors, setErrors] = useState<{
     name?: string
     openingBalance?: string
@@ -323,13 +330,8 @@ export function OnboardingDialog() {
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
-                    value={account.openingBalance}
-                    onChange={(e) =>
-                      setAccount((f) => ({
-                        ...f,
-                        openingBalance: sanitizeMoneyExpression(e.target.value),
-                      }))
-                    }
+                    value={openingBalanceInput.value}
+                    onChange={openingBalanceInput.onChange}
                     aria-invalid={!!errors.openingBalance}
                     className="pl-8"
                   />

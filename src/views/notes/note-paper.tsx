@@ -11,13 +11,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useKeyboardOpen } from "@/hooks/use-keyboard-open"
+import { useKeyboardOpen, useMoneyInput } from "@/hooks"
 import {
   formatMoney,
   hasOperator,
   type NoteSuggestion,
   parseMoneyInput,
-  sanitizeMoneyExpression,
 } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
@@ -284,34 +283,19 @@ export function NotePaper({
                     invalid && "bg-expense/5"
                   )}
                 >
-                  <input
-                    ref={(el) => {
+                  <NotePriceInput
+                    inputRef={(el) => {
                       priceRefs.current.set(row.id, el)
                     }}
                     value={row.amount}
-                    onChange={(e) =>
-                      onChangeRow(
-                        row.id,
-                        "amount",
-                        sanitizeMoneyExpression(e.target.value)
-                      )
-                    }
+                    onChange={(next) => onChangeRow(row.id, "amount", next)}
                     onKeyDown={(e) =>
                       handleLineKeyDown(row, index, "amount", e)
                     }
                     onBlur={isDraft ? handleDraftBlur : undefined}
-                    placeholder="—"
-                    aria-label={`Price for row ${index + 1}`}
-                    inputMode="decimal"
-                    enterKeyHint="next"
-                    autoComplete="off"
-                    spellCheck={false}
-                    maxLength={24}
-                    className={cn(
-                      "tnum h-full min-w-0 flex-1 bg-transparent text-left text-base outline-none placeholder:font-normal placeholder:text-muted-foreground/40",
-                      expression && "pb-3",
-                      invalid ? "text-expense" : "text-foreground"
-                    )}
+                    ariaLabel={`Price for row ${index + 1}`}
+                    invalid={invalid}
+                    withResult={expression}
                   />
                   {expression ? (
                     <span
@@ -458,5 +442,59 @@ export function NotePaper({
         </div>
       </div>
     </div>
+  )
+}
+
+interface NotePriceInputProps {
+  value: string
+  onChange: (next: string) => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
+  onBlur?: React.FocusEventHandler<HTMLInputElement>
+  invalid: boolean
+  /** Leaves room under the field for the resolved-total hint. */
+  withResult: boolean
+  ariaLabel: string
+  inputRef: React.Ref<HTMLInputElement>
+}
+
+/**
+ * Price cell of one khata row. Shows thousands separators while typing
+ * ("12500" renders "12,500"); the row keeps the plain sanitized value.
+ */
+function NotePriceInput({
+  value,
+  onChange,
+  onKeyDown,
+  onBlur,
+  invalid,
+  withResult,
+  ariaLabel,
+  inputRef,
+}: NotePriceInputProps) {
+  const { value: display, onChange: handleChange } = useMoneyInput(
+    value,
+    onChange
+  )
+
+  return (
+    <input
+      ref={inputRef}
+      value={display}
+      onChange={handleChange}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+      placeholder="—"
+      aria-label={ariaLabel}
+      inputMode="decimal"
+      enterKeyHint="next"
+      autoComplete="off"
+      spellCheck={false}
+      maxLength={24}
+      className={cn(
+        "tnum h-full min-w-0 flex-1 bg-transparent text-left text-base outline-none placeholder:font-normal placeholder:text-muted-foreground/40",
+        withResult && "pb-3",
+        invalid ? "text-expense" : "text-foreground"
+      )}
+    />
   )
 }
