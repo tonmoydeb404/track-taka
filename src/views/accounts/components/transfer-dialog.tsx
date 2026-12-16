@@ -23,14 +23,18 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
-import { useAccountBalances, useAccounts, useTransactionActions } from "@/hooks"
+import {
+  useAccountBalances,
+  useAccounts,
+  useMoneyInput,
+  useTransactionActions,
+} from "@/hooks"
 import {
   dayKey,
   formatBalance,
   formatMoney,
   isPersonAccount,
   parseMoneyInput,
-  sanitizeMoneyExpression,
 } from "@/lib/domain"
 
 import { isoFromDate } from "../utils"
@@ -70,6 +74,7 @@ export function TransferDialog({
       ? presetToId
       : (accounts.find((a) => a.id !== fromId)?.id ?? ""))
   const [amountStr, setAmountStr] = useState("")
+  const amountInput = useMoneyInput(amountStr, setAmountStr)
   const [dateStr, setDateStr] = useState(() => dayKey(new Date()))
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -199,9 +204,9 @@ export function TransferDialog({
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="0"
-                value={amountStr}
+                value={amountInput.value}
                 onChange={(e) => {
-                  setAmountStr(sanitizeMoneyExpression(e.target.value))
+                  amountInput.onChange(e)
                   setError(null)
                 }}
                 aria-invalid={!!error}

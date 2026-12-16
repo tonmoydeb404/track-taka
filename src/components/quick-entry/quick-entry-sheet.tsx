@@ -36,6 +36,7 @@ import {
   useBillActions,
   useFeeForTransaction,
   useIsMobile,
+  useMoneyInput,
   useNoteActions,
   useNoteSuggestions,
   useQuickEntryParams,
@@ -378,6 +379,7 @@ function QuickEntryFields({
     initial.toAccountId
   )
   const [fee, setFee] = React.useState(initial.fee)
+  const feeInput = useMoneyInput(fee, setFee)
   const [description, setDescription] = React.useState(initial.description)
   const [date, setDate] = React.useState<Date>(initial.date)
   const [submitted, setSubmitted] = React.useState(false)
@@ -793,10 +795,8 @@ function QuickEntryFields({
                   type="text"
                   inputMode="decimal"
                   autoComplete="off"
-                  value={fee}
-                  onChange={(e) =>
-                    setFee(sanitizeMoneyExpression(e.target.value))
-                  }
+                  value={feeInput.value}
+                  onChange={feeInput.onChange}
                   placeholder="0"
                   aria-invalid={submitted && !feeValid}
                   className="pl-8"
