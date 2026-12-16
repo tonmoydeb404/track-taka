@@ -10,7 +10,7 @@ export type BillDraft = {
   amount: number
   categoryId: string
   accountId: string
-  dueDays: number[]
+  dueDay: number
   remindDaysBefore: number
 }
 
@@ -21,8 +21,12 @@ function checkDraft(draft: BillDraft) {
   if (!Number.isInteger(draft.amount) || draft.amount < 1) {
     throw new Error("Amount must be greater than zero")
   }
-  if (draft.dueDays.length === 0) {
-    throw new Error("Pick at least one due day")
+  if (
+    !Number.isInteger(draft.dueDay) ||
+    draft.dueDay < 1 ||
+    draft.dueDay > 31
+  ) {
+    throw new Error("Pick a due day between 1 and 31")
   }
 }
 

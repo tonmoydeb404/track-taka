@@ -119,7 +119,20 @@ async function create(): Promise<AppDatabase> {
       },
     },
     notes: { schema: noteSchema, conflictHandler: lastWriteWins<NoteDoc>() },
-    bills: { schema: billSchema, conflictHandler: lastWriteWins<BillDoc>() },
+    bills: {
+      schema: billSchema,
+      conflictHandler: lastWriteWins<BillDoc>(),
+      migrationStrategies: {
+        // v0 → v1: `dueDays` (an array) became the single `dueDay`. The
+        // bump only lets the new schema open the old storage — every stored
+        // bill carries exactly one day. Mirrored server side by the
+        // bill_single_due_day migration.
+        1: (doc: { dueDays: number[] } & Omit<BillDoc, "dueDay">) => {
+          const { dueDays, ...rest } = doc
+          return { ...rest, dueDay: dueDays[0] ?? 1 }
+        },
+      },
+    },
     settings: {
       schema: settingsSchema,
       conflictHandler: lastWriteWins<SettingsDoc>(),
@@ -156,6 +169,7 @@ async function create(): Promise<AppDatabase> {
     migrateCollection(db.accounts),
     migrateCollection(db.transactions),
     migrateCollection(db.budgets),
+    migrateCollection(db.bills),
     migrateCollection(db.settings),
   ])
 

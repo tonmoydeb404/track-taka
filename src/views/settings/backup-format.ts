@@ -34,6 +34,8 @@ const isRow = (v: unknown): v is Row =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 const isStr = (v: unknown): v is string => typeof v === "string" && v !== ""
 const isInt = (v: unknown): v is number => Number.isInteger(v)
+const isDueDay = (v: unknown): v is number =>
+  isInt(v) && (v as number) >= 1 && (v as number) <= 31
 
 function list(file: Row, key: string): Row[] {
   const value = file[key]
@@ -141,11 +143,7 @@ export function parseBackup(raw: unknown): ParsedBackup {
         (b.amount as number) > 0 &&
         isStr(b.categoryId) &&
         isStr(b.accountId) &&
-        Array.isArray(b.dueDays) &&
-        (b.dueDays as unknown[]).every(
-          (d) => isInt(d) && (d as number) >= 1 && (d as number) <= 31
-        ) &&
-        (b.dueDays as unknown[]).length > 0 &&
+        isDueDay(b.dueDay) &&
         isInt(b.remindDaysBefore) &&
         typeof b.active === "boolean" &&
         Array.isArray(b.paidPeriods) &&

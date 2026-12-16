@@ -89,3 +89,13 @@ export function friendlyDay(iso: string): string {
   if (isSameDay(d, yesterday)) return "Yesterday"
   return d.toLocaleDateString("en-US", { day: "numeric", month: "short" })
 }
+
+/** The day-of-month suffix: 1st, 22nd, 31st. */
+export function ordinal(day: number): string {
+  const mod10 = day % 10
+  const mod100 = day % 100
+  if (mod10 === 1 && mod100 !== 11) return `${day}st`
+  if (mod10 === 2 && mod100 !== 12) return `${day}nd`
+  if (mod10 === 3 && mod100 !== 13) return `${day}rd`
+  return `${day}th`
+}

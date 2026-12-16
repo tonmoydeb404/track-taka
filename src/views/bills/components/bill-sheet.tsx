@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Trash2 } from "lucide-react"
 
 import { ExpressionHint } from "@/components/common/expression-hint"
+import { DayOfMonthPicker } from "@/components/common/day-of-month-picker"
 import { NoteSuggestions } from "@/components/common/note-suggestions"
 import { CategoryPicker } from "@/components/quick-entry/category-picker"
 import { Button } from "@/components/ui/button"
@@ -22,14 +23,13 @@ import { useBills, useNoteSuggestions } from "@/hooks"
 import type { BillDoc } from "@/lib/db"
 import {
   EXPENSE_CATEGORIES,
+  ordinal,
   paisaToTaka,
   parseMoneyInput,
   sanitizeMoneyExpression,
   type SuggestionEntry,
 } from "@/lib/domain"
 import { cn } from "@/lib/utils"
-
-import { ordinal } from "../utils"
 
 interface BillSheetProps {
   open: boolean
@@ -42,7 +42,7 @@ interface BillSheetProps {
     categoryId: string
     /** Left out on purpose: paying picks the account at pay time. */
     accountId?: string
-    dueDays: number[]
+    dueDay: number
     remindDaysBefore: number
   }) => void
   onRemove: () => void
@@ -56,8 +56,6 @@ const REMIND_OPTIONS = [
   { value: 5, label: "5 days before" },
   { value: 7, label: "7 days before" },
 ]
-
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
 
 /**
  * Create or edit one recurring bill. Remount per open (the parent changes
@@ -78,7 +76,7 @@ export function BillSheet({
   const [categoryId, setCategoryId] = useState(
     editing?.categoryId ?? EXPENSE_CATEGORIES[2]?.id ?? "bills"
   )
-  const [dueDays, setDueDays] = useState<number[]>(editing?.dueDays ?? [1])
+  const [dueDay, setDueDay] = useState<number>(editing?.dueDay ?? 1)
   const [remindDaysBefore, setRemindDaysBefore] = useState(
     editing?.remindDaysBefore ?? 3
   )
@@ -90,9 +88,7 @@ export function BillSheet({
   const billEntries = useMemo<SuggestionEntry[]>(
     () =>
       billsQuery.data.flatMap((b) =>
-        b.name.trim() === ""
-          ? []
-          : [{ text: b.name, date: b.updatedAt }]
+        b.name.trim() === "" ? [] : [{ text: b.name, date: b.updatedAt }]
       ),
     [billsQuery.data]
   )
@@ -105,25 +101,7 @@ export function BillSheet({
 
   const parsedAmount = parseMoneyInput(amount)
   const amountValid = parsedAmount !== null && parsedAmount > 0
-  const valid = name.trim() !== "" && amountValid && dueDays.length > 0
-
-  const dueDaysLabel = useMemo(
-    () =>
-      [...dueDays]
-        .sort((a, b) => a - b)
-        .map(ordinal)
-        .join(" & "),
-    [dueDays]
-  )
-
-  const toggleDay = (day: number) =>
-    setDueDays((days) =>
-      days.includes(day)
-        ? days.length > 1
-          ? days.filter((d) => d !== day)
-          : days
-        : [...days, day]
-    )
+  const valid = name.trim() !== "" && amountValid
 
   const submit = () => {
     setTouched(true)
@@ -132,7 +110,7 @@ export function BillSheet({
       name: name.trim(),
       amount: parsedAmount,
       categoryId,
-      dueDays: [...dueDays].sort((a, b) => a - b),
+      dueDay,
       remindDaysBefore,
     })
   }
@@ -149,8 +127,8 @@ export function BillSheet({
             {editing ? "Edit bill" : "New recurring bill"}
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Monthly on the days you choose, with a reminder before each one.
-            Paying asks which account to use.
+            Monthly on the day you choose, with a reminder before it. Paying
+            asks which account to use.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -271,39 +249,17 @@ export function BillSheet({
             />
           </div>
 
-          <fieldset className="flex flex-col gap-2">
+          <fieldset className="flex flex-col gap-1.5">
             <legend className="text-xs font-medium text-muted-foreground">
-              Due on
+              Due day
             </legend>
-            <div className="grid grid-cols-7 gap-1.5">
-              {DAYS.map((day) => {
-                const on = dueDays.includes(day)
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() => toggleDay(day)}
-                    className={cn(
-                      "tnum flex min-h-10 touch-manipulation items-center justify-center rounded-lg border text-sm font-medium transition-colors select-none active:scale-95",
-                      on
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card hover:bg-accent"
-                    )}
-                  >
-                    {day}
-                  </button>
-                )
-              })}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Every month on {dueDaysLabel}
-              {dueDays.some((d) => d > 28)
-                ? " (late months use their last day)"
-                : ""}
-              . Pick two days for split payments.
-            </p>
+            <DayOfMonthPicker day={dueDay} onChange={setDueDay} />
+            {dueDay > 28 ? (
+              <p className="text-xs text-muted-foreground">
+                Short months use their last day — the {ordinal(dueDay)} lands on
+                February&apos;s 28th (29th in a leap year).
+              </p>
+            ) : null}
           </fieldset>
 
           <div className="flex flex-col gap-1.5">

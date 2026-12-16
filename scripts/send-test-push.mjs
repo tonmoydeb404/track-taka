@@ -154,7 +154,7 @@ if (!billId) {
 
 const bill = (
   await sb(
-    `bills?id=eq.${billId}&user_id=eq.${userId}&select=id,name,amount,dueDays,paidPeriods`
+    `bills?id=eq.${billId}&user_id=eq.${userId}&select=id,name,amount,dueDay,paidPeriods`
   )
 )[0]
 if (!bill) {
@@ -172,13 +172,11 @@ const months = [
 ]
 let periodKey = null
 for (const month of months) {
-  for (const dueDay of [...bill.dueDays].sort((a, b) => a - b)) {
-    const key = `${month}:${dueDay}`
-    if (bill.paidPeriods.includes(key)) continue
+  const key = `${month}:${bill.dueDay}`
+  if (!bill.paidPeriods.includes(key)) {
     periodKey = key
     break
   }
-  if (periodKey) break
 }
 if (!periodKey) {
   console.log("Every occurrence of this bill is already settled.")
