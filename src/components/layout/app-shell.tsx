@@ -1,6 +1,7 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useRouter } from "next/navigation"
+import { useEffect, type ReactNode } from "react"
 
 import { DesktopSidebar } from "@/components/layout/desktop-sidebar"
 import { ConfirmProvider } from "@/components/common/confirm-dialog"
@@ -25,6 +26,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Wait for hydration so persisted local state renders without flicker
   const mounted = useMounted()
   const { error } = useDatabaseState()
+  const router = useRouter()
+
+  // The service worker hands URLs over when it cannot navigate an already
+  // open window itself (a bill notification's "Mark as paid" lands here and
+  // opens the same quick-create dialog as the in-app buttons).
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker) return
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null
+      if (data?.type === "sw-navigate" && typeof data.url === "string") {
+        router.push(data.url)
+      }
+    }
+    navigator.serviceWorker.addEventListener("message", onMessage)
+    return () =>
+      navigator.serviceWorker.removeEventListener("message", onMessage)
+  }, [router])
 
   if (error) return <DatabaseErrorPanel error={error} />
 

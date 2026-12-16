@@ -131,8 +131,8 @@ export function BillDueSheet() {
               </span>
             </div>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Paying records the expense from your saved category and account,
-              and marks this cycle settled.
+              Paying prefills the amount and category — pick the account there,
+              and this cycle is marked settled.
             </p>
           </ResponsiveDialogBody>
         ) : null}

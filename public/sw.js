@@ -558,7 +558,14 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of clientList) {
         if ("focus" in client) {
           await client.focus()
-          return client.navigate(target)
+          try {
+            await client.navigate(target)
+          } catch {
+            // Some browsers refuse navigate() on an already-open window —
+            // hand the URL to the app so its router can open it.
+            client.postMessage({ type: "sw-navigate", url: target })
+          }
+          return
         }
       }
       await self.clients.openWindow(target)

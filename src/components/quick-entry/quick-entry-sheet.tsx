@@ -144,7 +144,9 @@ function initialFormState(
       type: "expense" as TransactionType,
       amount: String(paisaToTaka(bill.amount)),
       categoryId: bill.categoryId,
-      accountId: bill.accountId,
+      // Bills no longer pin an account: if the bill has none stored, leave
+      // the picker empty so paying always asks which account to use.
+      accountId: bill.accountId || null,
       toAccountId: null,
       fee: "",
       description: bill.name,
@@ -166,13 +168,16 @@ function initialFormState(
     date: new Date(),
   }
   if (!prefill) return base
-  // Hand-over from a khata row: its text and amount become the draft.
+  // Hand-over from a khata row: its text and amount become the draft, and
+  // the date is the day the row was written — recording often happens days
+  // later, but the transaction belongs to the day of the purchase.
   return {
     ...base,
     type: "expense" as TransactionType,
     amount: prefill.amount,
     description: prefill.note,
     categoryId: categoriesFor("expense")[0]?.id ?? null,
+    date: new Date(prefill.createdAt),
   }
 }
 
@@ -382,8 +387,17 @@ function QuickEntryFields({
   const [noteFocused, setNoteFocused] = React.useState(false)
   const [noteHighlighted, setNoteHighlighted] = React.useState(0)
   const [noteDismissed, setNoteDismissed] = React.useState(false)
-  const noteSuggestions =
-    noteFocused && !noteDismissed ? suggest(description) : []
+  const noteSuggestionsOpen = noteFocused && !noteDismissed
+  const noteSuggestions = noteSuggestionsOpen ? suggest(description) : []
+
+  // The chip band mounts under the field; keep it out from behind the
+  // software keyboard when the field sits low in the sheet.
+  const noteSuggestionsRef = React.useRef<HTMLDivElement | null>(null)
+  React.useEffect(() => {
+    if (noteSuggestionsOpen) {
+      noteSuggestionsRef.current?.scrollIntoView({ block: "nearest" })
+    }
+  }, [noteSuggestionsOpen])
 
   const submitLockRef = React.useRef(false) // double-submit lock
   const amountInputRef = React.useRef<HTMLInputElement>(null)
@@ -424,7 +438,9 @@ function QuickEntryFields({
   // Empty (or zero) means "no charge"; a parseable value must be positive.
   const feeValue = fee.trim() === "" ? 0 : (parseMoneyInput(fee) ?? -1)
   const feeValid = feeValue >= 0
-  const canSave = amountValid && accountsValid && feeValid
+  // An account is part of validity: paying a bill can start with the picker
+  // deliberately empty, and save must wait until one is chosen.
+  const canSave = amountValid && accountsValid && feeValid && Boolean(accountId)
 
   const handleTypeChange = (next: string) => {
     if (!next || next === type) return
@@ -866,14 +882,17 @@ function QuickEntryFields({
                 }
               />
               {noteFocused && noteSuggestions.length > 0 ? (
-                <NoteSuggestions
-                  suggestions={noteSuggestions}
-                  highlightedIndex={noteHighlighted}
-                  onSelect={(text) => {
-                    setDescription(text)
-                    setNoteDismissed(true)
-                  }}
-                />
+                <div ref={noteSuggestionsRef}>
+                  <NoteSuggestions
+                    suggestions={noteSuggestions}
+                    highlightedIndex={noteHighlighted}
+                    onSelect={(text) => {
+                      setDescription(text)
+                      setNoteDismissed(true)
+                    }}
+                    className="mt-2"
+                  />
+                </div>
               ) : null}
             </div>
           </div>

@@ -202,6 +202,15 @@ export function NotePaper({
     focusNote(DRAFT_ID)
   }
 
+  // The suggestion band mounts under the active row; make sure it isn't
+  // left behind the software keyboard when the row sits low on screen.
+  const suggestionsBandRef = React.useRef<HTMLDivElement | null>(null)
+  React.useEffect(() => {
+    if (suggestionsOpen) {
+      suggestionsBandRef.current?.scrollIntoView({ block: "nearest" })
+    }
+  }, [suggestionsOpen, activeNoteId])
+
   return (
     <div>
       {/* Column header — frozen, like a sheet's top pane */}
@@ -267,18 +276,6 @@ export function NotePaper({
                   spellCheck={false}
                   className="h-full min-w-0 touch-manipulation bg-transparent pl-4 text-base text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground/50"
                 />
-
-                {/* Earlier items while this cell writes — tap one to reuse it */}
-                {activeNoteId === row.id && suggestionsOpen ? (
-                  <NoteSuggestions
-                    suggestions={suggestions}
-                    highlightedIndex={highlighted}
-                    onSelect={(text) => {
-                      onChangeRow(row.id, "note", text)
-                      setDismissedFor(row.id)
-                    }}
-                  />
-                ) : null}
 
                 {/* A label, so a tap anywhere in the cell lands in the price */}
                 <label
@@ -365,6 +362,22 @@ export function NotePaper({
                   </DropdownMenu>
                 </div>
               </div>
+
+              {/* Earlier items while this cell writes — a band directly
+                  under the row, tap one to reuse it */}
+              {activeNoteId === row.id && suggestionsOpen ? (
+                <div ref={suggestionsBandRef}>
+                  <NoteSuggestions
+                    suggestions={suggestions}
+                    highlightedIndex={highlighted}
+                    onSelect={(text) => {
+                      onChangeRow(row.id, "note", text)
+                      setDismissedFor(row.id)
+                    }}
+                    className="mx-3 mb-2 sm:mx-4"
+                  />
+                </div>
+              ) : null}
             </li>
           )
         })}

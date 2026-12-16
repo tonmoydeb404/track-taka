@@ -14,7 +14,7 @@ import {
   useBillStatuses,
   useBills,
   useModalParam,
-  useTransactionActions,
+  useQuickEntryParams,
 } from "@/hooks"
 import { dayKey, type BillStatus } from "@/lib/domain"
 
@@ -37,7 +37,7 @@ export function BillsPage() {
   const { statuses, isLoading, error } = useBillStatuses(todayKey)
   const billsQuery = useBills()
   const billActions = useBillActions()
-  const { create } = useTransactionActions()
+  const quickEntry = useQuickEntryParams()
   const confirm = useConfirm()
 
   // The sheet lives in the URL: ?bill=new creates, ?bill=<id> edits.
@@ -55,16 +55,25 @@ export function BillsPage() {
     name: string
     amount: number
     categoryId: string
-    accountId: string
+    accountId?: string
     dueDays: number[]
     remindDaysBefore: number
   }) {
     try {
       if (editing) {
-        await billActions.update(editing.id, draft)
+        await billActions.update(editing.id, {
+          ...draft,
+          // An empty choice keeps the stored account (bills created before
+          // pay-time picking may still carry one); otherwise store empty —
+          // paying the bill asks which account to use.
+          accountId: draft.accountId ?? editing.accountId ?? "",
+        })
         toast.success("Bill updated")
       } else {
-        await billActions.create(draft)
+        await billActions.create({
+          ...draft,
+          accountId: draft.accountId ?? "",
+        })
         toast.success("Bill added — it will remind you before the due day")
       }
       modal.close()
@@ -73,27 +82,13 @@ export function BillsPage() {
     }
   }
 
-  /** Mark paid + record the expense from the bill's own defaults. */
-  async function settle(
-    bill: (typeof statuses)[number]["bill"],
-    status: BillStatus
-  ) {
-    if (!status.next) return
-    try {
-      await create({
-        type: "expense",
-        amount: bill.amount,
-        categoryId: bill.categoryId,
-        accountId: bill.accountId,
-        toAccountId: null,
-        description: bill.name,
-        date: new Date().toISOString(),
-      })
-      await billActions.settle(bill.id, status.next.month, status.next.dueDay)
-      toast.success(`${bill.name} recorded — see you next month`)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not mark it paid")
-    }
+  /**
+   * Pay now: opens the prefilled quick entry, which records the expense and
+   * settles the cycle on save. Which account pays is chosen there — the
+   * bill itself no longer pins one.
+   */
+  function pay(bill: (typeof statuses)[number]["bill"]) {
+    quickEntry.openAdd("expense", { set: { pay: bill.id } })
   }
 
   async function snooze(bill: (typeof statuses)[number]["bill"]) {
@@ -138,7 +133,7 @@ export function BillsPage() {
       bill={entry.bill}
       status={entry.status}
       onEdit={() => modal.open(entry.bill.id)}
-      onSettle={() => void settle(entry.bill, entry.status)}
+      onSettle={() => pay(entry.bill)}
       onSnooze={() => void snooze(entry.bill)}
       onPauseToggle={() => void pauseToggle(entry.bill)}
       onDelete={() => void remove(entry.bill)}

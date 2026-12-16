@@ -349,7 +349,10 @@ export function OnboardingDialog() {
           ) : null}
         </ResponsiveDialogBody>
 
-        <ResponsiveDialogFooter>
+        {/* The drawer footer is a row by default; two w-full buttons would
+            overflow it and the drawer's overflow-hidden clipped the second
+            one. Stack on phones, row on desktop. */}
+        <ResponsiveDialogFooter className="flex-col gap-2 sm:flex-row">
           {step === "login" ? (
             <>
               <Button

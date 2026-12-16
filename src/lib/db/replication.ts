@@ -72,9 +72,45 @@ export type SyncStatusSnapshot = {
   phase: SyncPhase
   /** Last sync error message; null when no failure is pending. */
   error: string | null
+  /** When that error was seen (epoch ms); null when there is none. */
+  errorAt: number | null
+  /**
+   * When a sync cycle last completed (epoch ms). Persisted in localStorage,
+   * so "last synced 3 days ago" survives reloads — the honest signal for
+   * "sync looks stuck".
+   */
+  lastSyncedAt: number | null
 }
 
-const OFF_STATUS: SyncStatusSnapshot = { phase: "off", error: null }
+const LAST_SYNCED_KEY = "track-taka.lastSyncedAt"
+
+function readStoredLastSyncedAt(): number | null {
+  if (typeof window === "undefined") return null
+  try {
+    const raw = window.localStorage.getItem(LAST_SYNCED_KEY)
+    if (!raw) return null
+    const value = Number(raw)
+    return Number.isFinite(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+function storeLastSyncedAt(at: number): void {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(LAST_SYNCED_KEY, String(at))
+  } catch {
+    // Private mode / full storage: the in-memory value covers this session.
+  }
+}
+
+const OFF_STATUS: SyncStatusSnapshot = {
+  phase: "off",
+  error: null,
+  errorAt: null,
+  lastSyncedAt: readStoredLastSyncedAt(),
+}
 
 let snapshot: SyncStatusSnapshot = OFF_STATUS
 const listeners = new Set<() => void>()
@@ -207,13 +243,30 @@ export function startSync(client: SupabaseClient): Promise<void> {
       state.error$.subscribe((error) => {
         const message =
           error instanceof Error ? error.message : String(error ?? "unknown")
-        publish({ phase: "error", error: message })
+        publish({
+          phase: "error",
+          error: message,
+          errorAt: Date.now(),
+          lastSyncedAt: snapshot.lastSyncedAt,
+        })
       })
       state.active$.subscribe((active) => {
         if (active) {
-          publish({ phase: "syncing", error: null })
+          publish({
+            phase: "syncing",
+            error: null,
+            errorAt: null,
+            lastSyncedAt: snapshot.lastSyncedAt,
+          })
         } else if (snapshot.phase === "syncing") {
-          publish({ phase: "synced", error: null })
+          const at = Date.now()
+          storeLastSyncedAt(at)
+          publish({
+            phase: "synced",
+            error: null,
+            errorAt: null,
+            lastSyncedAt: at,
+          })
         }
       })
     }
@@ -226,7 +279,9 @@ export function stopSync(): void {
   syncPromise = null
   const current = handles
   handles = null
-  publish(OFF_STATUS)
+  // Re-read the persisted stamp: a sync that ran since module load should
+  // still report its "last synced" while sync is off.
+  publish({ ...OFF_STATUS, lastSyncedAt: readStoredLastSyncedAt() })
   if (!current) return
   for (const handle of current) {
     void handle.cancel().catch((error) => {
