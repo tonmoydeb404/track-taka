@@ -22,8 +22,11 @@ interface NoteSuggestionsProps {
  * Renders in flow, directly under the field it belongs to: a small
  * "Suggestions" caption above tappable chips, so the choices visibly
  * attach to that field instead of floating over the page or the keyboard.
- * Chips are never focusable — a tap fills the field while focus stays in
- * it (the input's arrow keys drive the highlight, combo-box style).
+ * The band fades in growing out from under the field, chips cascade in
+ * behind it (reduced-motion users get the instant version via the global
+ * guard). Chips are never focusable — a tap fills the field while focus
+ * stays in it (the input's arrow keys drive the highlight, combo-box
+ * style).
  */
 export function NoteSuggestions({
   suggestions,
@@ -43,7 +46,8 @@ export function NoteSuggestions({
       data-suggestions=""
       aria-label={label}
       className={cn(
-        "flex flex-col gap-1.5 rounded-xl bg-muted/40 px-3 py-2.5",
+        // Grow out from under the field instead of popping in.
+        "flex flex-col gap-1.5 rounded-xl bg-muted/40 px-3 py-2.5 animate-in fade-in slide-in-from-top-1 duration-150 ease-out",
         className
       )}
     >
@@ -69,8 +73,12 @@ export function NoteSuggestions({
                 ? `Used ${suggestion.uses} times`
                 : undefined
             }
+            style={{
+              animationDelay: `${index * 25}ms`,
+              animationFillMode: "backwards",
+            }}
             className={cn(
-              "flex min-h-8 max-w-full touch-manipulation items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors select-none active:scale-95",
+              "flex min-h-8 max-w-full touch-manipulation items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors select-none active:scale-95 animate-in fade-in zoom-in-95 duration-150 ease-out",
               index === highlightedIndex
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-card hover:bg-accent"
