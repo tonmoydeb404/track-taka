@@ -19,14 +19,13 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
-import { useBills, useNoteSuggestions } from "@/hooks"
+import { useBills, useMoneyInput, useNoteSuggestions } from "@/hooks"
 import type { BillDoc } from "@/lib/db"
 import {
   EXPENSE_CATEGORIES,
   ordinal,
   paisaToTaka,
   parseMoneyInput,
-  sanitizeMoneyExpression,
   type SuggestionEntry,
 } from "@/lib/domain"
 import { cn } from "@/lib/utils"
@@ -73,6 +72,7 @@ export function BillSheet({
   const [amount, setAmount] = useState(
     editing ? String(paisaToTaka(editing.amount)) : ""
   )
+  const amountInput = useMoneyInput(amount, setAmount)
   const [categoryId, setCategoryId] = useState(
     editing?.categoryId ?? EXPENSE_CATEGORIES[2]?.id ?? "bills"
   )
@@ -221,10 +221,8 @@ export function BillSheet({
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                value={amount}
-                onChange={(e) =>
-                  setAmount(sanitizeMoneyExpression(e.target.value))
-                }
+                value={amountInput.value}
+                onChange={amountInput.onChange}
                 placeholder="0"
                 aria-invalid={touched && !amountValid}
                 className="h-14 pl-10 text-2xl font-semibold tabular-nums pointer-coarse:h-14"

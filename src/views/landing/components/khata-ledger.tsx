@@ -4,12 +4,8 @@ import { motion, useReducedMotion } from "motion/react"
 import { useId, useState } from "react"
 
 import { ExpressionHint } from "@/components/common/expression-hint"
-import {
-  formatMoney,
-  hasOperator,
-  parseMoneyInput,
-  sanitizeMoneyExpression,
-} from "@/lib/domain"
+import { useMoneyInput } from "@/hooks"
+import { formatMoney, hasOperator, parseMoneyInput } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
 import { LEDGER_ENTRIES } from "../content"
@@ -22,6 +18,7 @@ import { LANDING_EASE } from "./reveal"
  */
 export function KhataLedger({ className }: { className?: string }) {
   const [draft, setDraft] = useState("")
+  const draftInput = useMoneyInput(draft, setDraft)
   const inputId = useId()
   const reduce = useReducedMotion()
   const row = (i: number) => ({
@@ -100,12 +97,10 @@ export function KhataLedger({ className }: { className?: string }) {
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="Try 120+80*2"
-                value={draft}
+                value={draftInput.value}
                 aria-label="Try an amount, sums are allowed"
                 aria-invalid={invalid || undefined}
-                onChange={(ev) =>
-                  setDraft(sanitizeMoneyExpression(ev.target.value))
-                }
+                onChange={draftInput.onChange}
                 className={cn(
                   "tnum min-w-0 flex-1 rounded-sm bg-transparent body-1 outline-none placeholder:font-normal placeholder:text-muted-foreground/60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
                   invalid && "text-expense"

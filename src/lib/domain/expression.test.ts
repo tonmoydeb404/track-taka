@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  caretInExpression,
+  countExpressionChars,
   formatMoneyExpression,
   hasOperator,
   parseMoneyInput,
@@ -95,6 +97,45 @@ describe("formatMoneyExpression", () => {
     expect(parseMoneyInput(formatMoneyExpression("120000+80*2500"))).toBe(
       parseMoneyInput("120000+80*2500")
     )
+  })
+})
+
+describe("caret mapping for formatted fields", () => {
+  it("keeps the caret after a just-typed dot, so the next digit lands in the decimals", () => {
+    // Regression: counting digits only put the caret before the "." and
+    // "1250.50" came out as "12505."
+    const raw = "1250."
+    const display = formatMoneyExpression(raw) // "1,250."
+    const kept = countExpressionChars(raw, 5)
+    // the caret ends up after the dot (past the inserted comma)
+    const caret = caretInExpression(display, kept)
+    expect(caret).toBe(6)
+    // so the next keystroke appends a decimal, not another integer digit
+    expect(sanitizeMoneyExpression(display.slice(0, caret) + "5")).toBe(
+      "1250.5"
+    )
+  })
+
+  it("keeps the caret after a just-typed operator", () => {
+    const raw = "120+"
+    const display = formatMoneyExpression(raw)
+    expect(caretInExpression(display, countExpressionChars(raw, 4))).toBe(4)
+  })
+
+  it("counts surviving characters, skipping display commas", () => {
+    expect(countExpressionChars("12,500", 2)).toBe(2) // after "12"
+    expect(countExpressionChars("12,500", 3)).toBe(2) // after the comma
+    expect(countExpressionChars("12,500", 6)).toBe(5) // at the end
+    expect(countExpressionChars("12a5", 3)).toBe(2) // stray text dropped
+  })
+
+  it("anchors mid-number edits before an inserted comma", () => {
+    expect(caretInExpression("129,500", 3)).toBe(3) // after the "9"
+    expect(caretInExpression("12,500", 2)).toBe(2) // before the comma
+  })
+
+  it("clamps to the end when decimals were dropped", () => {
+    expect(caretInExpression("1.23", 5)).toBe(4)
   })
 })
 

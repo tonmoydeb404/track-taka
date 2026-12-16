@@ -25,13 +25,9 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import type { AccountDoc, AccountType } from "@/lib/db"
-import {
-  paisaToTaka,
-  parseMoneyInput,
-  sanitizeMoneyExpression,
-} from "@/lib/domain"
+import { paisaToTaka, parseMoneyInput } from "@/lib/domain"
 import { cn } from "@/lib/utils"
-import { useAccountActions } from "@/hooks"
+import { useAccountActions, useMoneyInput } from "@/hooks"
 
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, PRESET_COLORS } from "@/lib/domain"
 import {
@@ -80,6 +76,9 @@ export function AccountDialog({
           openingBalance: String(paisaToTaka(editing.openingBalance)),
         }
       : EMPTY_ACCOUNT_FORM
+  )
+  const openingBalanceInput = useMoneyInput(form.openingBalance, (v) =>
+    setForm((f) => ({ ...f, openingBalance: v }))
   )
   const [errors, setErrors] = useState<{
     name?: string
@@ -320,13 +319,8 @@ export function AccountDialog({
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                value={form.openingBalance}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    openingBalance: sanitizeMoneyExpression(e.target.value),
-                  }))
-                }
+                value={openingBalanceInput.value}
+                onChange={openingBalanceInput.onChange}
                 aria-invalid={!!errors.openingBalance}
                 className="pl-8"
               />

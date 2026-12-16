@@ -19,13 +19,13 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
+import { useMoneyInput } from "@/hooks"
 import type { BudgetDoc } from "@/lib/db"
 import {
   formatMoney,
   monthLabel,
   paisaToTaka,
   parseMoneyInput,
-  sanitizeMoneyExpression,
   takaToPaisa,
   TOTAL_BUDGET_CATEGORY_ID,
   type Category,
@@ -87,6 +87,7 @@ export function BudgetSheet({
   const [amount, setAmount] = useState(
     editing ? String(paisaToTaka(editing.limit)) : ""
   )
+  const amountInput = useMoneyInput(amount, setAmount)
   // A fresh plan starts at the month being viewed; editing an existing plan
   // targets that plan's own start month unless the user moves it forward.
   const [effectiveFrom, setEffectiveFrom] = useState(
@@ -105,7 +106,6 @@ export function BudgetSheet({
     editing && effectiveFrom !== editing.effectiveFrom
   )
 
-  const setDigits = (v: string) => setAmount(sanitizeMoneyExpression(v))
   const add = (taka: number) =>
     setAmount(
       String(paisaToTaka((amountValid ? limit : 0) + takaToPaisa(taka)))
@@ -231,8 +231,8 @@ export function BudgetSheet({
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                value={amount}
-                onChange={(e) => setDigits(e.target.value)}
+                value={amountInput.value}
+                onChange={amountInput.onChange}
                 placeholder="0"
                 aria-invalid={touched && !amountValid}
                 className="h-14 pl-10 text-2xl font-semibold tabular-nums pointer-coarse:h-14"
