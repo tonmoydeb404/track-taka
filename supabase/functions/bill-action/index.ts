@@ -14,6 +14,22 @@ import { appServer } from "../_shared/vapid.ts"
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
 
+// The page and the service worker POST here cross-origin with a JSON body,
+// so the browser preflights with OPTIONS — answer it and stamp every
+// response, or the fetch rejects before this code even runs. Auth is the
+// (endpoint, secret) pair below, not the origin, so * is fine.
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "content-type, apikey, authorization",
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "content-type": "application/json" },
+  })
+
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
   auth: { persistSession: false },
 })
@@ -28,8 +44,11 @@ function dhakaTomorrow(): string {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS })
+  }
   if (req.method !== "POST") {
-    return new Response("method not allowed", { status: 405 })
+    return new Response("method not allowed", { status: 405, headers: CORS })
   }
 
   let body: {
@@ -42,18 +61,18 @@ Deno.serve(async (req) => {
   try {
     body = await req.json()
   } catch {
-    return new Response("bad json", { status: 400 })
+    return new Response("bad json", { status: 400, headers: CORS })
   }
 
   const { endpoint, secret, billId, periodKey, action } = body
   if (!endpoint || !secret || !action) {
-    return new Response("missing fields", { status: 400 })
+    return new Response("missing fields", { status: 400, headers: CORS })
   }
   if (action !== "welcome" && action !== "snooze" && action !== "settle") {
-    return new Response("unknown action", { status: 400 })
+    return new Response("unknown action", { status: 400, headers: CORS })
   }
   if (action === "settle" && (!billId || !periodKey)) {
-    return new Response("missing bill fields", { status: 400 })
+    return new Response("missing bill fields", { status: 400, headers: CORS })
   }
 
   const { data: sub, error: subError } = await admin
@@ -62,7 +81,7 @@ Deno.serve(async (req) => {
     .eq("endpoint", endpoint)
     .single()
   if (subError || !sub || sub.secret !== secret) {
-    return new Response("forbidden", { status: 403 })
+    return new Response("forbidden", { status: 403, headers: CORS })
   }
 
   // ─── welcome: proof of life right after enabling ────────────────────────
@@ -84,13 +103,11 @@ Deno.serve(async (req) => {
     } catch {
       // Best effort — the first real reminder uses the same subscription.
     }
-    return new Response(JSON.stringify({ ok: true, action: "welcome" }), {
-      headers: { "content-type": "application/json" },
-    })
+    return json({ ok: true, action: "welcome" })
   }
 
   if (!billId || !periodKey) {
-    return new Response("missing bill fields", { status: 400 })
+    return new Response("missing bill fields", { status: 400, headers: CORS })
   }
 
   const { data: bill, error: billError } = await admin
@@ -99,7 +116,7 @@ Deno.serve(async (req) => {
     .eq("id", billId)
     .single()
   if (billError || !bill) {
-    return new Response("bill not found", { status: 404 })
+    return new Response("bill not found", { status: 404, headers: CORS })
   }
 
   const now = new Date().toISOString()
@@ -117,11 +134,7 @@ Deno.serve(async (req) => {
 
   const { error } = await admin.from("bills").update(patch).eq("id", billId)
   if (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
-      status: 500,
-    })
+    return json({ error: error.message }, 500)
   }
-  return new Response(JSON.stringify({ ok: true, action }), {
-    headers: { "content-type": "application/json" },
-  })
+  return json({ ok: true, action })
 })
