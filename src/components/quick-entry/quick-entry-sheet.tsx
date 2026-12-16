@@ -490,23 +490,28 @@ function QuickEntryFields({
         const beforeFee = existingFee
         await update(editingTx.id, draft)
         // Reconcile the charge with the (possibly changed) fee input, and
-        // keep it on the transfer's new date/source account.
-        const feeAfter =
-          type === "transfer"
-            ? await setTransferFee(
-                {
-                  id: editingTx.id,
-                  accountId: draft.accountId,
-                  date: draft.date,
-                  description: draft.description,
-                },
-                wantsFee ? feeValue : 0,
-                chargeLabel(
-                  { accountId, toAccountId: effectiveToAccountId },
-                  accounts
-                )
-              )
-            : null
+        // keep it on the transfer's new date/source account. A transfer
+        // converted to an expense/income loses its charge — the undo below
+        // puts it back. `feeAfter` stays null when the charge was removed,
+        // so undo restores the original via `restore`, not `update`.
+        let feeAfter: TransactionDoc | null = null
+        if (type === "transfer") {
+          feeAfter = await setTransferFee(
+            {
+              id: editingTx.id,
+              accountId: draft.accountId,
+              date: draft.date,
+              description: draft.description,
+            },
+            wantsFee ? feeValue : 0,
+            chargeLabel(
+              { accountId, toAccountId: effectiveToAccountId },
+              accounts
+            )
+          )
+        } else if (existingFee) {
+          await remove(existingFee.id)
+        }
         entry.close()
         toast("Transaction updated", {
           action: {
@@ -652,25 +657,24 @@ function QuickEntryFields({
               type="single"
               value={type}
               onValueChange={handleTypeChange}
-              disabled={editing && type === "transfer"}
               variant="outline"
-              className="w-full rounded-xl"
+              className="w-full gap-1.5 rounded-xl shadow-none"
             >
               <ToggleGroupItem
                 value="expense"
-                className="flex-1 rounded-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                className="flex-1 rounded-lg border-l first:rounded-l-lg last:rounded-r-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[variant=outline]:border-l"
               >
                 Expense
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="income"
-                className="flex-1 rounded-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                className="flex-1 rounded-lg border-l first:rounded-l-lg last:rounded-r-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[variant=outline]:border-l"
               >
                 Income
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="transfer"
-                className="flex-1 rounded-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                className="flex-1 rounded-lg border-l first:rounded-l-lg last:rounded-r-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[variant=outline]:border-l"
               >
                 Transfer
               </ToggleGroupItem>
