@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  BellRing,
   ChevronRight,
   Database,
   SlidersHorizontal,
@@ -61,6 +62,18 @@ export function SettingsNav({ className }: { className?: string }) {
         <div className="flex flex-wrap gap-2">
           <span className={chip}>
             {auth.status === "signed-in" ? "Google sync on" : "Sync is off"}
+          </span>
+        </div>
+      ),
+    },
+    {
+      href: SETTINGS_ROUTES.notifications,
+      label: "Notifications",
+      icon: BellRing,
+      peek: (
+        <div className="flex flex-wrap gap-2">
+          <span className={chip}>
+            {auth.status === "signed-in" ? "Bill reminders" : "Sign in first"}
           </span>
         </div>
       ),

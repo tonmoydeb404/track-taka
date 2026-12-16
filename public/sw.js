@@ -39,8 +39,8 @@ const KNOWN_CACHES = [SHELL_CACHE, STATIC_CACHE, RUNTIME_CACHE]
 const FALLBACK_PAGES = ["/", "/dashboard"]
 
 /** Public assets every install needs: the offline fallback, the manifest,
- * the icons, and the provider logos (one normalized file per brand in
- * /accounts — the whole logo feature works offline). */
+ * the icons and the push badge (one normalized file per brand in /accounts —
+ * the whole logo feature works offline). */
 const PUBLIC_PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -48,6 +48,7 @@ const PUBLIC_PRECACHE = [
   "/favicon.ico",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/badge-96.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
   "/accounts/bkash.png",
@@ -512,8 +513,15 @@ self.addEventListener("push", (event) => {
       await self.registration.showNotification(data.title || "Bill reminder", {
         body: data.body || "",
         icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
+        // Alpha-only glyph — Android renders it in the status bar's
+        // monochrome slot. iOS ignores both icon and badge and shows the
+        // app's Home Screen icon instead.
+        badge: "/icons/badge-96.png",
         tag: data.tag || "bill-reminder",
+        // Desktop auto-dismisses notifications after a few seconds — a bill
+        // reminder that vanishes unread defeats the point. Ignored where
+        // unsupported (iOS, Firefox).
+        requireInteraction: true,
         data,
         actions: data.actions || [],
       })

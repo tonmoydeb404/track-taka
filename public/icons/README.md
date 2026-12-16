@@ -23,6 +23,17 @@ refreshes the lockups in `public/brand/`, and swaps the inline mark in
 
 `src/app/manifest.ts` and the root layout metadata point at these files.
 
+## Notification badge
+
+`badge.svg` is the hand-made source for `badge-96.png` — the alpha-only bell
+the service worker passes as `badge` to `showNotification` (Android renders
+it in the status bar's monochrome slot; iOS ignores it). Unlike the brand
+icons it is not derived from `mark.svg`. After a shape change, regenerate:
+
+```sh
+rsvg-convert -w 96 -h 96 public/icons/badge.svg -o public/icons/badge-96.png
+```
+
 ## Brand lockups
 
 `public/brand/` holds the horizontal logo (`logo.svg` for light surfaces,

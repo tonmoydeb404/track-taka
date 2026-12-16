@@ -52,5 +52,6 @@ export function isRouteActive(pathname: string, view: View): boolean {
 export const SETTINGS_ROUTES = {
   general: "/dashboard/settings/general",
   account: "/dashboard/settings/account",
+  notifications: "/dashboard/settings/notifications",
   data: "/dashboard/settings/data",
 } as const
