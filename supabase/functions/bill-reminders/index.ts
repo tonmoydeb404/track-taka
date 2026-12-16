@@ -13,6 +13,10 @@ import { createClient } from "jsr:@supabase/supabase-js@2"
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+// The credential the cron sends as its apikey header. The platform-injected
+// SUPABASE_SERVICE_ROLE_KEY is opaque (not exposed by the management API), so
+// the crons use this explicit secret instead: legacy service-role JWT.
+const CRON_APIKEY = Deno.env.get("CRON_APIKEY") ?? SERVICE_ROLE
 
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
   auth: { persistSession: false },
@@ -69,9 +73,9 @@ type QueueMessage = {
 }
 
 Deno.serve(async (req) => {
-  // verify_jwt is disabled for the cron path; the service-key apikey header
-  // the cron sends is the credential instead.
-  if (req.headers.get("apikey") !== SERVICE_ROLE) {
+  // verify_jwt is disabled for the cron path; the CRON_APIKEY secret the cron
+  // sends as its apikey header is the credential instead.
+  if (req.headers.get("apikey") !== CRON_APIKEY) {
     return new Response("forbidden", { status: 403 })
   }
 

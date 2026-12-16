@@ -37,17 +37,23 @@ function webPushKeysToJwks(publicKeyB64u: string, privateKeyB64u: string) {
   if (pub.length !== 65 || pub[0] !== 0x04) {
     throw new Error("VAPID public key is not an uncompressed P-256 point")
   }
+  const x = encodeBase64Url(pub.subarray(1, 33))
+  const y = encodeBase64Url(pub.subarray(33, 65))
   return {
     publicKey: {
       kty: "EC",
       crv: "P-256",
-      x: encodeBase64Url(pub.subarray(1, 33)),
-      y: encodeBase64Url(pub.subarray(33, 65)),
+      x,
+      y,
       ext: true,
     },
+    // Deno's importKeyEC validates x/y even when d is present (RFC 7518 §6.1:
+    // EC private JWKs carry the public point), so the private JWK needs them.
     privateKey: {
       kty: "EC",
       crv: "P-256",
+      x,
+      y,
       d: encodeBase64Url(priv),
       ext: true,
     },

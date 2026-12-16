@@ -30,6 +30,10 @@ import { createClient } from "jsr:@supabase/supabase-js@2"
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+// The credential the cron sends as its apikey header. The platform-injected
+// SUPABASE_SERVICE_ROLE_KEY is opaque (not exposed by the management API), so
+// the crons use this explicit secret instead: legacy service-role JWT.
+const CRON_APIKEY = Deno.env.get("CRON_APIKEY") ?? SERVICE_ROLE
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? "mailto:track-taka@app"
 
 const VISIBILITY_SECONDS = 300
@@ -69,17 +73,23 @@ function webPushKeysToJwks(publicKeyB64u: string, privateKeyB64u: string) {
   if (pub.length !== 65 || pub[0] !== 0x04) {
     throw new Error("VAPID public key is not an uncompressed P-256 point")
   }
+  const x = encodeBase64Url(pub.subarray(1, 33))
+  const y = encodeBase64Url(pub.subarray(33, 65))
   return {
     publicKey: {
       kty: "EC",
       crv: "P-256",
-      x: encodeBase64Url(pub.subarray(1, 33)),
-      y: encodeBase64Url(pub.subarray(33, 65)),
+      x,
+      y,
       ext: true,
     },
+    // Deno's importKeyEC validates x/y even when d is present (RFC 7518 §6.1:
+    // EC private JWKs carry the public point), so the private JWK needs them.
     privateKey: {
       kty: "EC",
       crv: "P-256",
+      x,
+      y,
       d: encodeBase64Url(priv),
       ext: true,
     },
@@ -154,7 +164,7 @@ async function sendOne(msg: QueueMessage): Promise<"sent" | "gone" | "retry"> {
 Deno.serve(async (req) => {
   // verify_jwt is disabled for the cron path; the service-key apikey header
   // the cron sends is the credential instead.
-  if (req.headers.get("apikey") !== SERVICE_ROLE) {
+  if (req.headers.get("apikey") !== CRON_APIKEY) {
     return new Response("forbidden", { status: 403 })
   }
 
@@ -176,9 +186,6 @@ Deno.serve(async (req) => {
   const deadIds = messages
     .filter((m) => m.read_ct >= MAX_READS)
     .map((m) => m.msg_id)
-  const goneEndpoints = messages
-    .filter((m) => m.read_ct >= MAX_READS)
-    .map((m) => m.message.endpoint)
   const alive = messages.filter((m) => m.read_ct < MAX_READS)
   const retriedIds: number[] = []
 
