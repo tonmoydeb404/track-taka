@@ -1,7 +1,7 @@
 "use client"
 
 import {
-  BellRing,
+  HandCoins,
   Hourglass,
   MoreVertical,
   Pause,
@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 
 import { CategoryIcon } from "@/components/common/category-icon"
+import { SwipeActions } from "@/components/common/swipe-actions"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -18,6 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useIsMobile } from "@/hooks"
 import type { BillDoc } from "@/lib/db"
 import { formatMoney, type BillStatus } from "@/lib/domain"
 import { cn } from "@/lib/utils"
@@ -46,13 +48,14 @@ export function BillRow({
   onDelete,
   className,
 }: BillRowProps) {
+  const isMobile = useIsMobile()
   const { Icon, className: tone } = BILL_STATE_META[status.state]
   const cadence = bill.dueDays.map(ordinal).join(" & ") + " monthly"
 
-  return (
+  const row = (
     <div
       className={cn(
-        "group relative flex items-center gap-3 px-2 py-3 transition-colors sm:px-3",
+        "group relative flex items-center gap-1 px-2 py-3 transition-colors sm:gap-3 sm:px-3",
         className
       )}
     >
@@ -106,50 +109,119 @@ export function BillRow({
         </span>
       </button>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="mr-1 shrink-0 text-muted-foreground"
-            aria-label={`Actions for ${bill.name}`}
-          >
-            <MoreVertical aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {!status.settled ? (
-            <DropdownMenuItem onSelect={onSettle}>
-              <BellRing aria-hidden="true" />
-              Mark paid &amp; record
+      {/* Quick action on the card itself — the one thing this row is for
+          while it is unsettled. Opens the prefilled quick-create, which
+          settles the cycle on save. */}
+      {!status.settled ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="shrink-0 text-income"
+          aria-label={`Mark ${bill.name} paid and record`}
+          onClick={onSettle}
+        >
+          <HandCoins aria-hidden="true" />
+        </Button>
+      ) : null}
+
+      {isMobile ? null : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="mr-1 shrink-0 text-muted-foreground"
+              aria-label={`Actions for ${bill.name}`}
+            >
+              <MoreVertical aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {!status.settled ? (
+              <DropdownMenuItem onSelect={onSettle}>
+                <HandCoins aria-hidden="true" />
+                Mark paid &amp; record
+              </DropdownMenuItem>
+            ) : null}
+            {!status.settled ? (
+              <DropdownMenuItem onSelect={onSnooze}>
+                <Hourglass aria-hidden="true" />
+                Remind me tomorrow
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onSelect={onPauseToggle}>
+              {bill.active ? (
+                <>
+                  <Pause aria-hidden="true" />
+                  Pause
+                </>
+              ) : (
+                <>
+                  <Play aria-hidden="true" />
+                  Resume
+                </>
+              )}
             </DropdownMenuItem>
-          ) : null}
-          {!status.settled ? (
-            <DropdownMenuItem onSelect={onSnooze}>
-              <Hourglass aria-hidden="true" />
-              Remind me tomorrow
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 aria-hidden="true" />
+              Delete
             </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuItem onSelect={onPauseToggle}>
-            {bill.active ? (
-              <>
-                <Pause aria-hidden="true" />
-                Pause
-              </>
-            ) : (
-              <>
-                <Play aria-hidden="true" />
-                Resume
-              </>
-            )}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-            <Trash2 aria-hidden="true" />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   )
+
+  if (!isMobile) return row
+
+  // Touch: the same drag pattern as the transactions list — swipe left for
+  // every action, so the ⋯ menu is not needed on phones.
+  const actions = !bill.active
+    ? [
+        {
+          label: "Resume",
+          icon: Play,
+          onSelect: onPauseToggle,
+          className: "bg-primary text-primary-foreground",
+        },
+        {
+          label: "Delete",
+          icon: Trash2,
+          onSelect: onDelete,
+          className: "bg-destructive text-white",
+        },
+      ]
+    : [
+        ...(status.settled
+          ? []
+          : [
+              {
+                label: "Mark paid",
+                icon: HandCoins,
+                onSelect: onSettle,
+                className: "bg-primary text-primary-foreground",
+              },
+              {
+                label: "Remind tomorrow",
+                icon: Hourglass,
+                onSelect: onSnooze,
+                className: "bg-secondary text-secondary-foreground",
+              },
+            ]),
+        {
+          label: "Pause",
+          icon: Pause,
+          onSelect: onPauseToggle,
+          className: "bg-muted text-foreground",
+        },
+        {
+          label: "Delete",
+          icon: Trash2,
+          onSelect: onDelete,
+          className: "bg-destructive text-white",
+        },
+      ]
+
+  return <SwipeActions actions={actions}>{row}</SwipeActions>
 }

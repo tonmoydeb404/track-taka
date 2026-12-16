@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import { Trash2 } from "lucide-react"
 
 import { ExpressionHint } from "@/components/common/expression-hint"
-import { AccountPicker } from "@/components/quick-entry/account-picker"
+import { NoteSuggestions } from "@/components/common/note-suggestions"
 import { CategoryPicker } from "@/components/quick-entry/category-picker"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,12 +18,14 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
+import { useBills, useNoteSuggestions } from "@/hooks"
 import type { BillDoc } from "@/lib/db"
 import {
   EXPENSE_CATEGORIES,
   paisaToTaka,
   parseMoneyInput,
   sanitizeMoneyExpression,
+  type SuggestionEntry,
 } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
@@ -38,7 +40,8 @@ interface BillSheetProps {
     name: string
     amount: number
     categoryId: string
-    accountId: string
+    /** Left out on purpose: paying picks the account at pay time. */
+    accountId?: string
     dueDays: number[]
     remindDaysBefore: number
   }) => void
@@ -75,20 +78,34 @@ export function BillSheet({
   const [categoryId, setCategoryId] = useState(
     editing?.categoryId ?? EXPENSE_CATEGORIES[2]?.id ?? "bills"
   )
-  const [accountId, setAccountId] = useState(editing?.accountId ?? "")
   const [dueDays, setDueDays] = useState<number[]>(editing?.dueDays ?? [1])
   const [remindDaysBefore, setRemindDaysBefore] = useState(
     editing?.remindDaysBefore ?? 3
   )
   const [touched, setTouched] = useState(false)
 
+  // Name suggestions: earlier bills plus everything already suggested
+  // elsewhere (khata items, transaction descriptions).
+  const billsQuery = useBills()
+  const billEntries = useMemo<SuggestionEntry[]>(
+    () =>
+      billsQuery.data.flatMap((b) =>
+        b.name.trim() === ""
+          ? []
+          : [{ text: b.name, date: b.updatedAt }]
+      ),
+    [billsQuery.data]
+  )
+  const { suggest: suggestNames } = useNoteSuggestions(billEntries)
+  const [nameFocused, setNameFocused] = useState(false)
+  const [nameHighlighted, setNameHighlighted] = useState(0)
+  const [nameDismissed, setNameDismissed] = useState(false)
+  const nameSuggestions =
+    nameFocused && !nameDismissed ? suggestNames(name) : []
+
   const parsedAmount = parseMoneyInput(amount)
   const amountValid = parsedAmount !== null && parsedAmount > 0
-  const valid =
-    name.trim() !== "" &&
-    amountValid &&
-    accountId !== null &&
-    dueDays.length > 0
+  const valid = name.trim() !== "" && amountValid && dueDays.length > 0
 
   const dueDaysLabel = useMemo(
     () =>
@@ -115,7 +132,6 @@ export function BillSheet({
       name: name.trim(),
       amount: parsedAmount,
       categoryId,
-      accountId: accountId as string,
       dueDays: [...dueDays].sort((a, b) => a - b),
       remindDaysBefore,
     })
@@ -133,7 +149,8 @@ export function BillSheet({
             {editing ? "Edit bill" : "New recurring bill"}
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Monthly on the days you choose, with a reminder before each one
+            Monthly on the days you choose, with a reminder before each one.
+            Paying asks which account to use.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -143,11 +160,68 @@ export function BillSheet({
             <Input
               id="bill-name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                setNameHighlighted(0)
+                if (nameDismissed) setNameDismissed(false)
+              }}
+              onFocus={() => {
+                setNameFocused(true)
+                setNameHighlighted(0)
+                setNameDismissed(false)
+              }}
+              onBlur={() => setNameFocused(false)}
+              onKeyDown={(e) => {
+                if (nameFocused && nameSuggestions.length > 0) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault()
+                    setNameHighlighted((h) =>
+                      Math.min(h + 1, nameSuggestions.length - 1)
+                    )
+                    return
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault()
+                    setNameHighlighted((h) => Math.max(h - 1, 0))
+                    return
+                  }
+                  if (e.key === "Enter") {
+                    // Accept instead of losing the pick; the list empties
+                    // (it never suggests the exact text) so nothing loops.
+                    e.preventDefault()
+                    const picked =
+                      nameSuggestions[
+                        Math.min(nameHighlighted, nameSuggestions.length - 1)
+                      ]
+                    if (picked) setName(picked.text)
+                    return
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault()
+                    setNameDismissed(true)
+                    return
+                  }
+                }
+              }}
               placeholder="e.g. TV bill, House rent"
               maxLength={60}
               aria-invalid={touched && name.trim() === ""}
+              aria-autocomplete="list"
+              aria-expanded={
+                nameFocused && nameSuggestions.length > 0 ? true : undefined
+              }
             />
+            {nameFocused && nameSuggestions.length > 0 ? (
+              <NoteSuggestions
+                suggestions={nameSuggestions}
+                highlightedIndex={nameHighlighted}
+                onSelect={(text) => {
+                  setName(text)
+                  setNameDismissed(true)
+                }}
+                className="mt-2"
+              />
+            ) : null}
             {touched && name.trim() === "" ? (
               <p className="text-xs text-destructive" role="alert">
                 Give the bill a name.
@@ -195,18 +269,6 @@ export function BillSheet({
               value={categoryId}
               onChange={setCategoryId}
             />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs font-medium text-muted-foreground">
-              Pay from
-            </Label>
-            <AccountPicker value={accountId} onChange={setAccountId} />
-            {touched && !accountId ? (
-              <p className="text-xs text-destructive" role="alert">
-                Pick the account this bill is paid from.
-              </p>
-            ) : null}
           </div>
 
           <fieldset className="flex flex-col gap-2">
