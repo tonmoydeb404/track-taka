@@ -13,6 +13,8 @@
 --                automatic refresh.
 --
 -- Fully idempotent — safe to re-run whether or not either column landed.
+-- (Recovered verbatim from the applied remote migration; the file was
+-- missing from the repo after an out-of-band apply.)
 
 alter table public.push_subscriptions
   add column if not exists device_name text not null default '';
