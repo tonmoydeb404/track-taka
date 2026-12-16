@@ -53,6 +53,37 @@ export function hasOperator(text: string): boolean {
   return /[+*/()]|(?<=[0-9.)])-/.test(text)
 }
 
+/** Characters an amount expression keeps (sanitizeMoneyExpression's set). */
+const EXPRESSION_CHARS = /[0-9.+\-*/()]/
+
+/**
+ * How many expression characters sit before `index` in what the user typed.
+ * Commas and stray text are skipped: they are display artifacts or dropped
+ * by sanitizeMoneyExpression, so they do not move the logical caret.
+ */
+export function countExpressionChars(text: string, index: number): number {
+  let count = 0
+  for (let i = 0; i < Math.min(index, text.length); i++) {
+    if (EXPRESSION_CHARS.test(text[i])) count++
+  }
+  return count
+}
+
+/**
+ * Index just after the `count`th expression character in a formatted
+ * expression — where a caret that sat between those characters belongs.
+ * Counts past the end clamp to the end of the text.
+ */
+export function caretInExpression(text: string, count: number): number {
+  let seen = 0
+  let i = 0
+  while (i < text.length && seen < count) {
+    if (EXPRESSION_CHARS.test(text[i])) seen++
+    i++
+  }
+  return i
+}
+
 type Token = { kind: "num"; value: number } | { kind: "op"; value: string }
 
 function tokenize(text: string): Token[] | null {

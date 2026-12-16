@@ -3,27 +3,12 @@
 import * as React from "react"
 import { flushSync } from "react-dom"
 
-import { formatMoneyExpression, sanitizeMoneyExpression } from "@/lib/domain"
-
-/** Number of 0-9 characters in `text`. */
-function countDigits(text: string): number {
-  let count = 0
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] >= "0" && text[i] <= "9") count++
-  }
-  return count
-}
-
-/** Index just after the `n`th digit in `text`, or the end of it. */
-function caretAfterDigits(text: string, n: number): number {
-  let seen = 0
-  let i = 0
-  while (i < text.length && seen < n) {
-    if (text[i] >= "0" && text[i] <= "9") seen++
-    i++
-  }
-  return i
-}
+import {
+  caretInExpression,
+  countExpressionChars,
+  formatMoneyExpression,
+  sanitizeMoneyExpression,
+} from "@/lib/domain"
 
 interface UseMoneyInputResult {
   /** Formatted display string ("12,500") for the input's value. */
@@ -40,9 +25,13 @@ interface UseMoneyInputResult {
  *
  * Inserting a separator shifts the caret and React resets it whenever a
  * controlled value changes, so the change handler flushes the commit
- * synchronously and re-anchors the caret after the same number of digits.
- * Consequence of grouping: a backspace over a comma is re-inserted on
- * reformat, so it takes a second press to remove the digit before it.
+ * synchronously and re-anchors the caret after the same surviving
+ * characters — digits, operators and dots alike, so a just-typed "." or
+ * "+" keeps receiving the next keystroke. When the sanitized value equals
+ * the current state React skips the commit, leaving the raw text in the
+ * field; that case is synced here by hand. Consequence of grouping: a
+ * backspace over a comma is re-inserted on reformat, so it takes a second
+ * press to remove the digit before it.
  */
 export function useMoneyInput(
   value: string,
@@ -52,13 +41,17 @@ export function useMoneyInput(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const input = e.currentTarget
       const caret = input.selectionStart ?? input.value.length
-      const digits = countDigits(input.value.slice(0, caret))
+      const kept = countExpressionChars(input.value, caret)
+      const next = sanitizeMoneyExpression(input.value)
       flushSync(() => {
-        onChange(sanitizeMoneyExpression(input.value))
+        onChange(next)
       })
-      // The DOM now shows the formatted value; put the caret back where
-      // the digits it was between ended up.
-      const pos = caretAfterDigits(input.value, digits)
+      const display = formatMoneyExpression(next)
+      // React skipped the commit (same value): the field still shows the
+      // raw text, including anything sanitize dropped — restore the
+      // formatted display ourselves before anchoring the caret.
+      if (input.value !== display) input.value = display
+      const pos = caretInExpression(input.value, kept)
       input.setSelectionRange(pos, pos)
     },
     [onChange]
