@@ -225,8 +225,6 @@ async function deviceLabel(): Promise<string> {
  * later presents when acting on notification buttons.
  */
 export async function enablePush(): Promise<void> {
-  // Capture before prompting: a *first* grant earns the welcome push.
-  const permissionBefore = notificationPermission()
   const permission = await Notification.requestPermission()
   if (permission !== "granted") {
     throw new Error("Notification permission was not granted")
@@ -239,8 +237,6 @@ export async function enablePush(): Promise<void> {
       userVisibleOnly: true,
       applicationServerKey: vapidApplicationServerKey(),
     }))
-
-  const wasFirstGrant = permissionBefore === "default"
 
   const client = getSupabaseClient()
   if (!client) throw new Error("Sign in first to receive bill reminders")
@@ -267,20 +263,18 @@ export async function enablePush(): Promise<void> {
     { onConflict: "endpoint" }
   )
 
-  // First-time grant: deliver a welcome push immediately, so the very first
-  // thing the user sees is proof that reminders work end-to-end. Best
-  // effort — a missed welcome costs nothing; the first real reminder uses
-  // the same subscription anyway. The device's own secret authorizes the
-  // call (same pattern as the worker's snooze button).
-  if (wasFirstGrant) {
-    const projectUrl = SUPABASE_PROJECT_URL
-    if (projectUrl) {
-      await fetch(`${projectUrl}/functions/v1/bill-action`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ endpoint, secret, action: "welcome" }),
-      }).catch(() => {})
-    }
+  // Deliver a welcome push on EVERY enable — toggling reminders on should
+  // always end with proof that delivery works, not just the first grant.
+  // Best effort — a missed welcome costs nothing; the first real reminder
+  // uses the same subscription anyway. The device's own secret authorizes
+  // the call (same pattern as the worker's snooze button).
+  const projectUrl = SUPABASE_PROJECT_URL
+  if (projectUrl) {
+    await fetch(`${projectUrl}/functions/v1/bill-action`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ endpoint, secret, action: "welcome" }),
+    }).catch(() => {})
   }
 }
 

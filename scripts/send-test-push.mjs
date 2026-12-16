@@ -23,7 +23,8 @@
 import { readFileSync } from "node:fs"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
-import webpush from "web-push"
+// web-push v4 is ESM with named exports only (no default export).
+import { sendNotification, setVapidDetails } from "web-push"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -73,7 +74,14 @@ if (missing.length > 0) {
   process.exit(1)
 }
 
-webpush.setVapidDetails("mailto:track-taka@app", vapidPublic, vapidPrivate)
+// Apple's web.push.apple.com strictly validates the VAPID subject — the
+// placeholder default fails there with BadJwtToken, so prefer a real one
+// from the environment (same value as the Edge Functions' VAPID_SUBJECT).
+setVapidDetails(
+  process.env.VAPID_SUBJECT ?? "mailto:track-taka@app",
+  vapidPublic,
+  vapidPrivate
+)
 
 // ─── Supabase helpers (service role — bypasses RLS) ─────────────────────────
 
@@ -114,8 +122,13 @@ if (!billId) {
   let sent = 0
   const pruned = []
   for (const sub of subs) {
+    // DB rows are flat; web-push wants { endpoint, keys: { p256dh, auth } }.
+    const pushSub = {
+      endpoint: sub.endpoint,
+      keys: { p256dh: sub.p256dh, auth: sub.auth },
+    }
     try {
-      await webpush.sendNotification(sub, payload)
+      await sendNotification(pushSub, payload)
       sent += 1
     } catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410)
