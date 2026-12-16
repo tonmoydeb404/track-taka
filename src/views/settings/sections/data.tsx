@@ -6,6 +6,7 @@ import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { useConfirm } from "@/components/common/confirm-dialog"
+import { SyncInfoButton } from "@/components/layout/sync-details-dialog"
 import { SyncStatus } from "@/components/layout/sync-status"
 
 import {
@@ -93,13 +94,14 @@ export function DataSection() {
       <SettingsDetailHeader
         icon={Database}
         title="Data"
-        description="Everything is kept on this device. Cloud sync isn't available yet."
+        description="Your records live on this device — signing in mirrors them to the cloud."
       />
 
       <div className="flex flex-col gap-6">
         <SettingsGroup>
           <SettingsRow label="Status">
             <SyncStatus />
+            <SyncInfoButton />
           </SettingsRow>
           <SettingsRow label="Device storage" description={storageNote}>
             <HardDrive className="size-5" aria-hidden="true" />

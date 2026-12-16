@@ -22,7 +22,7 @@ const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 
 /**
- * Fixed mobile tab bar: translucent like a native tab bar, three daily tabs,
+ * Fixed mobile tab bar: translucent like a native tab bar, the daily tabs,
  * a centred Add and More. Slides away while the keyboard is open.
  */
 export function MobileBottomNav() {

@@ -8,7 +8,12 @@ import {
   type SyncStatusSnapshot,
 } from "@/lib/db"
 
-const OFF: SyncStatusSnapshot = { phase: "off", error: null }
+const OFF: SyncStatusSnapshot = {
+  phase: "off",
+  error: null,
+  errorAt: null,
+  lastSyncedAt: null,
+}
 
 /** Live state of the cloud replication (off / syncing / synced / error). */
 export function useSyncStatus(): SyncStatusSnapshot {

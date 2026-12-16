@@ -50,7 +50,8 @@ export const MOBILE_TABS: NavItem[] = [
   TRANSACTIONS,
   BUDGETS,
   BILLS,
+  ACCOUNTS,
 ]
 
 /** Everything else lives behind "More" on mobile. */
-export const MORE_ITEMS: NavItem[] = [NOTE, ANALYTICS, ACCOUNTS, SETTINGS]
+export const MORE_ITEMS: NavItem[] = [NOTE, ANALYTICS, SETTINGS]

@@ -3,7 +3,9 @@
 import { CloudCog, LogIn, LogOut, UserRound } from "lucide-react"
 
 import { SignOutDialog } from "@/components/auth"
+import { SyncInfoButton } from "@/components/layout/sync-details-dialog"
 import { SyncStatus } from "@/components/layout/sync-status"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useAuth } from "@/lib/auth"
 import { isAuthConfigured } from "@/lib/auth/client"
 import { useModalParam } from "@/hooks"
@@ -57,10 +59,26 @@ export function AccountSection() {
         <>
           <SettingsGroup title="Account">
             <SettingsRow
-              label={auth.email ?? "Google account"}
-              description="Signed in with Google"
+              label={auth.name ?? auth.email ?? "Google account"}
+              description={auth.email ? `Signed in · ${auth.email}` : "Signed in with Google"}
             >
-              <UserRound className="size-5" aria-hidden="true" />
+              <Avatar className="size-8">
+                {auth.avatarUrl ? (
+                  <AvatarImage src={auth.avatarUrl} alt="" />
+                ) : null}
+                <AvatarFallback className="text-xs">
+                  {auth.name ? (
+                    auth.name
+                      .split(" ")
+                      .map((part) => part[0])
+                      .slice(0, 2)
+                      .join("")
+                      .toUpperCase()
+                  ) : (
+                    <UserRound className="size-4" aria-hidden="true" />
+                  )}
+                </AvatarFallback>
+              </Avatar>
             </SettingsRow>
             <SettingsActionRow
               icon={<LogOut className="size-5" />}
@@ -99,6 +117,7 @@ export function AccountSection() {
               description="Keeps running in the background, online or off"
             >
               <SyncStatus />
+              <SyncInfoButton />
             </SettingsRow>
             <SettingsRow
               label="Encryption"

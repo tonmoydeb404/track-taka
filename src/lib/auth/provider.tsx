@@ -31,6 +31,10 @@ type AuthContextValue = {
   status: AuthStatus
   userId: string | null
   email: string | null
+  /** Display name from the Google profile, when signed in. */
+  name: string | null
+  /** Google profile photo, when signed in. */
+  avatarUrl: string | null
   /** True while the stored session is being restored on load. */
   isLoading: boolean
   signIn: () => Promise<void>
@@ -40,6 +44,8 @@ const AuthContext = createContext<AuthContextValue>({
   status: "loading",
   userId: null,
   email: null,
+  name: null,
+  avatarUrl: null,
   isLoading: true,
   signIn: async () => {},
 })
@@ -53,9 +59,12 @@ const AuthContext = createContext<AuthContextValue>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [status, setStatus] = useState<AuthStatus>("loading")
-  const [user, setUser] = useState<{ id: string; email: string | null } | null>(
-    null
-  )
+  const [user, setUser] = useState<{
+    id: string
+    email: string | null
+    name: string | null
+    avatarUrl: string | null
+  } | null>(null)
   // Deduplicates the sign-in orchestration: getSession() and the auth state
   // change subscription can both report the same session.
   const lastSeenUserId = useRef<string | null>(null)
@@ -133,7 +142,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     function applySession(session: Session | null) {
       const userId = session?.user.id ?? null
       if (userId) {
-        setUser({ id: userId, email: session?.user.email ?? null })
+        // Google identities carry the profile in user_metadata.
+        const meta = session?.user.user_metadata ?? {}
+        const name =
+          (typeof meta.full_name === "string" && meta.full_name) ||
+          (typeof meta.name === "string" && meta.name) ||
+          null
+        const avatarUrl =
+          typeof meta.avatar_url === "string" && meta.avatar_url
+            ? meta.avatar_url
+            : typeof meta.picture === "string" && meta.picture
+              ? meta.picture
+              : null
+        setUser({
+          id: userId,
+          email: session?.user.email ?? null,
+          name,
+          avatarUrl,
+        })
         setStatus("signed-in")
         if (lastSeenUserId.current !== userId) {
           lastSeenUserId.current = userId
@@ -182,6 +208,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status,
     userId: user?.id ?? null,
     email: user?.email ?? null,
+    name: user?.name ?? null,
+    avatarUrl: user?.avatarUrl ?? null,
     isLoading: status === "loading",
     signIn,
   }
