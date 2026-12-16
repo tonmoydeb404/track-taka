@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  formatMoneyExpression,
   hasOperator,
   parseMoneyInput,
   sanitizeMoneyExpression,
@@ -65,6 +66,35 @@ describe("sanitizeMoneyExpression", () => {
     expect(
       sanitizeMoneyExpression("1+".repeat(200)).length
     ).toBeLessThanOrEqual(80)
+  })
+})
+
+describe("formatMoneyExpression", () => {
+  it("separates thousands in plain numbers", () => {
+    expect(formatMoneyExpression("0")).toBe("0")
+    expect(formatMoneyExpression("500")).toBe("500")
+    expect(formatMoneyExpression("12500")).toBe("12,500")
+    expect(formatMoneyExpression("1250000")).toBe("1,250,000")
+  })
+
+  it("keeps the decimal part alone", () => {
+    expect(formatMoneyExpression("12500.5")).toBe("12,500.5")
+    expect(formatMoneyExpression(".5")).toBe(".5")
+    expect(formatMoneyExpression("12500.55")).toBe("12,500.55")
+  })
+
+  it("formats each number of a calculation separately", () => {
+    expect(formatMoneyExpression("120000+80*2500")).toBe("120,000+80*2,500")
+    expect(formatMoneyExpression("(1500-300)/3")).toBe("(1,500-300)/3")
+  })
+
+  it("round-trips through the sanitizer unchanged", () => {
+    expect(sanitizeMoneyExpression(formatMoneyExpression("1250000"))).toBe(
+      "1250000"
+    )
+    expect(parseMoneyInput(formatMoneyExpression("120000+80*2500"))).toBe(
+      parseMoneyInput("120000+80*2500")
+    )
   })
 })
 

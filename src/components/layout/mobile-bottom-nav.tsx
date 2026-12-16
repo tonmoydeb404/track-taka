@@ -3,6 +3,7 @@
 import { Ellipsis, Plus } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { useState } from "react"
 
 import { MoreSheet } from "@/components/layout/more-sheet"
 import {
@@ -10,8 +11,14 @@ import {
   MORE_ITEMS,
   type NavItem,
 } from "@/components/layout/nav-config"
-import { useKeyboardOpen, useModalParam, useQuickEntryParams } from "@/hooks"
+import {
+  useBillStatuses,
+  useKeyboardOpen,
+  useModalParam,
+  useQuickEntryParams,
+} from "@/hooks"
 import { haptic } from "@/lib/haptics"
+import { dayKey } from "@/lib/domain"
 import { isRouteActive, ROUTES } from "@/lib/routes"
 import { cn } from "@/lib/utils"
 
@@ -20,10 +27,14 @@ const touch =
   "touch-manipulation select-none [-webkit-touch-callout:none] [-webkit-user-drag:none]"
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+// Shared by the pill and the Add button so they read as one dock.
+const surface =
+  "pointer-events-auto border border-border/70 shadow-lg shadow-black/10 dark:shadow-black/40"
 
 /**
- * Fixed mobile tab bar: translucent like a native tab bar, the daily tabs,
- * a centred Add and More. Slides away while the keyboard is open.
+ * Floating mobile dock: a detached Add button beside a glass pill of tabs,
+ * with a highlight that slides to the active one. Slides away while the
+ * keyboard is open.
  */
 export function MobileBottomNav() {
   const pathname = usePathname()
@@ -32,13 +43,27 @@ export function MobileBottomNav() {
   const more = useModalParam("more")
   const keyboardOpen = useKeyboardOpen()
 
+  // Bill statuses for the tab dot. The day key is fixed at mount; crossing
+  // midnight just refreshes on the next navigation.
+  const [todayKey] = useState(() => dayKey(new Date()))
+  const { statuses: billStatuses } = useBillStatuses(todayKey)
+  const billsNeedAttention = billStatuses.some(
+    (e) => e.status.state === "due" || e.status.state === "overdue"
+  )
+
   const moreActive = MORE_ITEMS.some((item) =>
     isRouteActive(pathname, item.view)
   )
 
+  // Position of the highlight: a tab's index, More's slot, or -1 for none.
+  const tabCount = MOBILE_TABS.length + 1
+  const activeIndex = moreActive
+    ? MOBILE_TABS.length
+    : MOBILE_TABS.findIndex((item) => isRouteActive(pathname, item.view))
+
   const tabClass = (active: boolean) =>
     cn(
-      "group flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1 text-[11px] leading-none",
+      "group relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[10px] leading-none transition-colors duration-200 min-[360px]:text-[11px]",
       touch,
       focusRing,
       active
@@ -47,24 +72,41 @@ export function MobileBottomNav() {
     )
 
   // Active = tinted and heavier stroke (the native "filled" cue); press = shrink.
-  const tabBody = (label: string, Icon: NavItem["icon"], active: boolean) => (
+  // `dot` marks a tab that needs attention, badge-style.
+  const tabBody = (
+    label: string,
+    Icon: NavItem["icon"],
+    active: boolean,
+    dot = false
+  ) => (
     <>
-      <Icon
-        className="size-6 transition-transform duration-150 group-active:scale-90"
-        strokeWidth={active ? 2.4 : 1.75}
-        aria-hidden="true"
-      />
-      <span className="max-w-full truncate px-0.5">{label}</span>
+      <span className="relative">
+        <Icon
+          className="size-[22px] transition-transform duration-150 group-active:scale-90"
+          strokeWidth={active ? 2.4 : 1.75}
+          aria-hidden="true"
+        />
+        {dot && (
+          <span
+            className="absolute -top-0.5 -right-1.5 size-2 rounded-full bg-expense ring-2 ring-card"
+            aria-hidden="true"
+          />
+        )}
+      </span>
+      <span className="max-w-full truncate">{label}</span>
     </>
   )
 
   const linkTab = ({ view, label, icon }: NavItem) => {
     const active = isRouteActive(pathname, view)
+    // Only Bills carries a dot today, and only while its screen is closed.
+    const dot = view === "bills" && billsNeedAttention && !active
     return (
       <Link
         key={view}
         href={ROUTES[view]}
         aria-current={active ? "page" : undefined}
+        aria-label={dot ? `${label}, bills due` : undefined}
         onClick={(e) => {
           // Tapping the current tab scrolls to top, as native tab bars do
           if (active) {
@@ -75,7 +117,7 @@ export function MobileBottomNav() {
         }}
         className={tabClass(active)}
       >
-        {tabBody(label, icon, active)}
+        {tabBody(label, icon, active, dot)}
       </Link>
     )
   }
@@ -85,46 +127,65 @@ export function MobileBottomNav() {
       <nav
         aria-label="Mobile navigation"
         className={cn(
-          "pb-bottomnav-safe fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-card/80 backdrop-blur-xl backdrop-saturate-150 transition-transform duration-200 lg:hidden",
+          // Only the dock itself takes taps; the fade around it lets them
+          // through and keeps scrolled content from competing with it.
+          "pb-bottomnav-safe pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-linear-to-t from-background from-40% via-background/90 to-transparent px-4 transition-transform duration-200 lg:hidden",
           keyboardOpen && "translate-y-full"
         )}
       >
-        <div className="mx-auto flex h-bottomnav max-w-lg items-stretch px-1">
-          {MOBILE_TABS.slice(0, 2).map(linkTab)}
-
-          <div className="flex w-14 shrink-0 items-center justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                haptic(12)
-                quickEntry.openAdd("expense")
-              }}
-              aria-label="Add transaction"
-              className={cn(
-                "flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/30 transition-transform duration-150 active:scale-90",
-                touch,
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              )}
-            >
-              <Plus className="size-6" strokeWidth={2.5} aria-hidden="true" />
-            </button>
-          </div>
-
-          {MOBILE_TABS.slice(2).map(linkTab)}
-
+        <div className="mx-auto flex h-bottomnav max-w-lg items-stretch gap-3">
           <button
             type="button"
             onClick={() => {
-              haptic()
-              more.open()
+              haptic(12)
+              quickEntry.openAdd("expense")
             }}
-            aria-expanded={more.isOpen}
-            aria-haspopup="dialog"
-            aria-current={moreActive ? "page" : undefined}
-            className={tabClass(moreActive)}
+            aria-label="Add transaction"
+            className={cn(
+              surface,
+              "flex size-14 shrink-0 items-center justify-center self-center rounded-full bg-primary text-primary-foreground transition-transform duration-150 active:scale-90",
+              touch,
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            )}
           >
-            {tabBody("More", Ellipsis, moreActive)}
+            <Plus className="size-7" strokeWidth={2.25} aria-hidden="true" />
           </button>
+
+          <div
+            className={cn(
+              surface,
+              "min-w-0 flex-1 rounded-full bg-card/85 p-1.5 backdrop-blur-xl backdrop-saturate-150"
+            )}
+          >
+            <div className="relative flex h-full items-stretch">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "absolute inset-y-0 left-0 rounded-full bg-primary/12 transition-[translate,opacity] duration-300 ease-out motion-reduce:transition-none dark:bg-primary/20",
+                  activeIndex < 0 && "opacity-0"
+                )}
+                style={{
+                  width: `${100 / tabCount}%`,
+                  translate: `${Math.max(activeIndex, 0) * 100}% 0`,
+                }}
+              />
+              {MOBILE_TABS.map(linkTab)}
+
+              <button
+                type="button"
+                onClick={() => {
+                  haptic()
+                  more.open()
+                }}
+                aria-expanded={more.isOpen}
+                aria-haspopup="dialog"
+                aria-current={moreActive ? "page" : undefined}
+                className={tabClass(moreActive)}
+              >
+                {tabBody("More", Ellipsis, moreActive)}
+              </button>
+            </div>
+          </div>
         </div>
       </nav>
 

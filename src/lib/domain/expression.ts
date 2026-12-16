@@ -28,6 +28,25 @@ export function sanitizeMoneyExpression(raw: string): string {
     .slice(0, 80)
 }
 
+/**
+ * Display form of an amount with thousands separators in each number:
+ * "12500+300.5" renders as "12,500+300.5". For the field only — state keeps
+ * the plain value, and sanitizeMoneyExpression strips the commas again when
+ * the text comes back from the input.
+ */
+export function formatMoneyExpression(text: string): string {
+  return text
+    .split(/([+\-*/()])/)
+    .map((part) => {
+      if (!/[0-9]/.test(part)) return part
+      const dot = part.indexOf(".")
+      const int = dot === -1 ? part : part.slice(0, dot)
+      const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+      return dot === -1 ? grouped : `${grouped}.${part.slice(dot + 1)}`
+    })
+    .join("")
+}
+
 /** True when the text is more than a plain number (has a calculation in it). */
 export function hasOperator(text: string): boolean {
   // A leading minus alone is not a calculation.

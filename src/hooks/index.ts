@@ -8,6 +8,7 @@ export {
   type ModalParam,
 } from "./use-modal-param"
 export { useSearchQueries } from "./use-search-queries"
+export { useMoneyInput } from "./use-money-input"
 export * from "./actions"
 export * from "./data"
 export { useDateRange, rangeLabel, type DateRangeInfo } from "./use-date-range"

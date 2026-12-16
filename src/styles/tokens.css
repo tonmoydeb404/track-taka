@@ -31,7 +31,7 @@
   --text-display--font-weight: 700;
 
   /* App frame sizing — components read these, never hard-code them */
-  --spacing-bottomnav: 3.5rem;
+  --spacing-bottomnav: 4rem;
   --spacing-sidebar: 15rem;
   --container-content: 72rem;
   --container-reading: 42rem;

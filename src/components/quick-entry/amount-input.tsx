@@ -3,7 +3,7 @@
 import * as React from "react"
 
 import { ExpressionHint } from "@/components/common/expression-hint"
-import { sanitizeMoneyExpression } from "@/lib/domain"
+import { useMoneyInput } from "@/hooks"
 import { cn } from "@/lib/utils"
 
 interface AmountInputProps {
@@ -22,7 +22,8 @@ interface AmountInputProps {
 
 /**
  * Large centered amount input with a ৳ prefix rendered beside it. Accepts
- * inline math ("120+80*2"), with the result shown underneath.
+ * inline math ("120+80*2"), with the result shown underneath, and groups
+ * thousands as one types ("12500" renders "12,500").
  * Numbers use tabular figures (tnum) so digits don't jitter while typing.
  */
 export function AmountInput({
@@ -36,6 +37,11 @@ export function AmountInput({
   inputRef,
   className,
 }: AmountInputProps) {
+  const { value: display, onChange: handleChange } = useMoneyInput(
+    value,
+    onChange
+  )
+
   return (
     <div
       className={cn(
@@ -62,10 +68,10 @@ export function AmountInput({
           spellCheck={false}
           placeholder="0"
           autoFocus={autoFocus}
-          value={value}
+          value={display}
           aria-label={ariaLabel}
           aria-invalid={invalid || undefined}
-          onChange={(e) => onChange(sanitizeMoneyExpression(e.target.value))}
+          onChange={handleChange}
           className={cn(
             "tnum w-full max-w-[16rem] min-w-0 border-none bg-transparent text-center font-semibold tabular-nums outline-none placeholder:text-muted-foreground/40 focus-visible:ring-0",
             size === "lg" ? "text-3xl" : "text-2xl",

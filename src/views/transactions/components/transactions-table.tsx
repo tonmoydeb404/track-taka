@@ -20,8 +20,8 @@ import {
 import type { TransactionDoc } from "@/lib/db"
 import { cn } from "@/lib/utils"
 
-import { createTransactionColumns } from "./transactions-table-columns"
 import type { AccountLookup, CategoryLookup } from "../utils"
+import { createTransactionColumns } from "./transactions-table-columns"
 
 interface TransactionsTableProps {
   rows: TransactionDoc[]
@@ -32,6 +32,56 @@ interface TransactionsTableProps {
   onOpenDetail: (id: string) => void
   onEdit: (id: string) => void
   onDelete: (id: string) => void
+}
+
+interface UseTransactionsTableArgs {
+  rows: TransactionDoc[]
+  sorting: SortingState
+  onSortingChange: (sorting: SortingState) => void
+  categoryById: CategoryLookup
+  accountById: AccountLookup
+  onEdit: (id: string) => void
+  onDelete: (id: string) => void
+}
+
+/**
+ * Leaf wrapper around TanStack Table: `useReactTable()` returns functions
+ * that cannot be memoized safely, so React Compiler must skip whatever
+ * calls it. Isolating the call here keeps the skip scoped to this hook and
+ * lets the table component stay fully memoized.
+ */
+function useTransactionsTable({
+  rows,
+  sorting,
+  onSortingChange,
+  categoryById,
+  accountById,
+  onEdit,
+  onDelete,
+}: UseTransactionsTableArgs) {
+  "use no memo"
+
+  const columns = createTransactionColumns({
+    categoryById,
+    accountById,
+    onEdit,
+    onDelete,
+  })
+
+  // Suppressed: this is the single deliberate opt-out point — the hook
+  // above carries "use no memo" so the compiler skips it wholesale.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  return useReactTable({
+    data: rows,
+    columns,
+    state: { sorting },
+    onSortingChange: (updater) => {
+      const next = typeof updater === "function" ? updater(sorting) : updater
+      onSortingChange(next)
+    },
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  })
 }
 
 /** Desktop data table of transactions (hidden below md), TanStack-powered. */
@@ -45,23 +95,14 @@ export function TransactionsTable({
   onEdit,
   onDelete,
 }: TransactionsTableProps) {
-  const columns = createTransactionColumns({
+  const table = useTransactionsTable({
+    rows,
+    sorting,
+    onSortingChange,
     categoryById,
     accountById,
     onEdit,
     onDelete,
-  })
-
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: { sorting },
-    onSortingChange: (updater) => {
-      const next = typeof updater === "function" ? updater(sorting) : updater
-      onSortingChange(next)
-    },
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   })
 
   return (

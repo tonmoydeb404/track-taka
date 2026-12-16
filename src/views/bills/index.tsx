@@ -264,7 +264,12 @@ export function BillsPage() {
         editing={editing}
         onSave={save}
         onRemove={async () => {
-          if (editing) await remove(editing)
+          if (editing) {
+            await remove(editing)
+            // The bill is gone, so the ?bill=<id> param would reopen the
+            // sheet as a fresh create — close it instead.
+            modal.close()
+          }
         }}
         onPauseToggle={async () => {
           if (editing) await pauseToggle(editing)
