@@ -227,6 +227,7 @@ export function AccountDialog({
                   applyName(text)
                   setNameDismissed(true)
                 }}
+                className="mt-2"
               />
             ) : null}
             {errors.name ? (

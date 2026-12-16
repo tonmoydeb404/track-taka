@@ -12,13 +12,14 @@ import { useNotes } from "./use-notes"
 import { useTransactions } from "./use-transactions"
 
 /**
- * Everything the person has written before — khata items and transaction
- * descriptions — as one suggestion pool. Both writing surfaces (the khata
- * sheet's Item column and the quick-entry Note field) rank against the same
- * history, so a name typed once is offered everywhere afterwards. All local,
- * no queries beyond what the pages already load.
+ * Everything the person has written before — khata items, transaction
+ * descriptions, and any extra entries a surface adds (the bill sheet pools
+ * its earlier bill names) — as one suggestion pool. Every writing surface
+ * ranks against the same history, so a name typed once is offered
+ * everywhere afterwards. All local, no queries beyond what the pages
+ * already load.
  */
-export function useNoteSuggestions() {
+export function useNoteSuggestions(extra?: SuggestionEntry[]) {
   const notes = useNotes()
   const transactions = useTransactions("all")
 
@@ -30,8 +31,9 @@ export function useNoteSuggestions() {
           ? []
           : [{ text: t.description, date: t.date }]
       ),
+      ...(extra ?? []),
     ],
-    [notes.data, transactions.data]
+    [notes.data, transactions.data, extra]
   )
 
   const suggest = useCallback(
