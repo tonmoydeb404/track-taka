@@ -45,7 +45,7 @@ export type BillOccurrence = {
 
 /**
  * Every occurrence of the bill within `months` (each month and its clamped
- * due days), with its settled flag. Sorted oldest first. Occurrences that
+ * due day), with its settled flag. Sorted oldest first. Occurrences that
  * fall before the bill was created are skipped entirely: a bill created on
  * the 20th with a due day of the 5th was never due on the 5th — it becomes
  * due from its next occurrence.
@@ -57,18 +57,17 @@ export function billOccurrences(
   const createdDay = bill.createdAt ? dayKey(new Date(bill.createdAt)) : null
   const out: BillOccurrence[] = []
   for (const month of months) {
-    for (const dueDay of bill.dueDays) {
-      const effectiveDay = clampedDueDay(month, dueDay)
-      const dayKey = billDueDayKey(month, dueDay)
-      if (createdDay !== null && dayKey < createdDay) continue
-      out.push({
-        dayKey,
-        month,
-        dueDay,
-        effectiveDay,
-        settled: isPeriodPaid(bill, month, dueDay),
-      })
-    }
+    const dueDay = bill.dueDay
+    const effectiveDay = clampedDueDay(month, dueDay)
+    const dayKey = billDueDayKey(month, dueDay)
+    if (createdDay !== null && dayKey < createdDay) continue
+    out.push({
+      dayKey,
+      month,
+      dueDay,
+      effectiveDay,
+      settled: isPeriodPaid(bill, month, dueDay),
+    })
   }
   return out.sort((a, b) => a.dayKey.localeCompare(b.dayKey))
 }

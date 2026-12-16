@@ -20,9 +20,9 @@ export type AccountDoc = {
 }
 
 /**
- * A recurring payment (the TV bill, the rent). Monthly on one or more days;
- * reminders arrive daily from `remindDaysBefore` days out until the period
- * is settled or snoozed.
+ * A recurring payment (the TV bill, the rent). Monthly on one day; reminders
+ * arrive daily from `remindDaysBefore` days out until the period is settled
+ * or snoozed.
  */
 export type BillDoc = {
   id: string
@@ -31,8 +31,8 @@ export type BillDoc = {
   amount: number
   categoryId: string
   accountId: string
-  /** Days of the month it falls due (1–31, clamped to short months). */
-  dueDays: number[]
+  /** Day of the month it falls due (1–31, clamped to short months). */
+  dueDay: number
   /** Remind daily starting this many days before each due day. */
   remindDaysBefore: number
   active: boolean

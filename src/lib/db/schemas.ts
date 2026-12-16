@@ -137,7 +137,9 @@ export const noteSchema: RxJsonSchema<NoteDoc> = {
 
 export const billSchema: RxJsonSchema<BillDoc> = {
   title: "bill",
-  version: 0,
+  // v1: `dueDays` (an array, up to ten "split payments") became the single
+  // `dueDay`. database.ts carries the 0 → 1 migration strategy.
+  version: 1,
   primaryKey: "id",
   type: "object",
   properties: {
@@ -146,11 +148,7 @@ export const billSchema: RxJsonSchema<BillDoc> = {
     amount: PAISA,
     categoryId: { type: "string", maxLength: 32 },
     accountId: ID,
-    dueDays: {
-      type: "array",
-      items: { type: "integer", minimum: 1, maximum: 31 },
-      maxItems: 10,
-    },
+    dueDay: { type: "integer", minimum: 1, maximum: 31 },
     remindDaysBefore: { type: "integer", minimum: 0, maximum: 14 },
     active: { type: "boolean" },
     paidPeriods: {
@@ -168,7 +166,7 @@ export const billSchema: RxJsonSchema<BillDoc> = {
     "amount",
     "categoryId",
     "accountId",
-    "dueDays",
+    "dueDay",
     "remindDaysBefore",
     "active",
     "paidPeriods",

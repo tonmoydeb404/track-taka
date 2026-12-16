@@ -16,7 +16,7 @@ const bill = (over: Partial<BillDoc> = {}): BillDoc => ({
   amount: 100_000,
   categoryId: "bills",
   accountId: "bkash",
-  dueDays: [5],
+  dueDay: 5,
   remindDaysBefore: 3,
   active: true,
   paidPeriods: [],
@@ -36,15 +36,24 @@ describe("bill dates", () => {
 
   it("lists occurrences per month with clamped days and settled flags", () => {
     const b = bill({
-      dueDays: [5, 25],
-      paidPeriods: [billPeriodKey("2027-01", 5)],
+      dueDay: 25,
+      paidPeriods: [billPeriodKey("2027-01", 25)],
     })
     const occurrences = billOccurrences(b, ["2027-01", "2027-02"])
     expect(occurrences.map((o) => [o.dayKey, o.settled])).toEqual([
-      ["2027-01-05", true],
-      ["2027-01-25", false],
-      ["2027-02-05", false],
+      ["2027-01-25", true],
       ["2027-02-25", false],
+    ])
+  })
+
+  it("yields exactly one occurrence per month", () => {
+    const occurrences = billOccurrences(bill({ dueDay: 20 }), [
+      "2027-01",
+      "2027-02",
+    ])
+    expect(occurrences.map((o) => o.dayKey)).toEqual([
+      "2027-01-20",
+      "2027-02-20",
     ])
   })
 })
@@ -84,17 +93,6 @@ describe("billStatus", () => {
     expect(billStatus(b, "2027-01-06").isReminderDay).toBe(false)
   })
 
-  it("handles multi-due-day bills, e.g. the 5th and the 20th", () => {
-    const b = bill({
-      dueDays: [5, 20],
-      paidPeriods: [billPeriodKey("2027-01", 5)],
-    })
-    const mid = billStatus(b, "2027-01-10")
-    expect(mid.next?.dayKey).toBe("2027-01-20")
-    expect(mid.isReminderDay).toBe(false) // 10 days out, lead is 3
-    expect(billStatus(b, "2027-01-17").isReminderDay).toBe(true)
-  })
-
   it("reports all-settled bills as such", () => {
     const b = bill({
       paidPeriods: [billPeriodKey("2027-01", 5), billPeriodKey("2027-02", 5)],
@@ -107,7 +105,7 @@ describe("billStatus", () => {
     // "overdue" — the bill simply starts from its next occurrence.
     const b = bill({
       createdAt: new Date(2027, 0, 8, 12).toISOString(),
-      dueDays: [5],
+      dueDay: 5,
       paidPeriods: [],
     })
     const status = billStatus(b, "2027-01-09")
@@ -116,7 +114,7 @@ describe("billStatus", () => {
     // Created on the due day itself: today counts.
     const createdToday = bill({
       createdAt: new Date(2027, 0, 5, 12).toISOString(),
-      dueDays: [5],
+      dueDay: 5,
     })
     expect(billStatus(createdToday, "2027-01-05").state).toBe("due")
   })

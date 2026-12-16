@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { useBillActions, useModalParam, useQuickEntryParams } from "@/hooks"
 import { useRxQuery, type BillDoc } from "@/lib/db"
-import { billStatus, dayKey, formatMoney } from "@/lib/domain"
+import { billStatus, dayKey, formatMoney, ordinal } from "@/lib/domain"
 
 /**
  * The drawer a bill reminder opens: what is due and how to deal with it.
@@ -124,7 +124,7 @@ export function BillDueSheet() {
           <ResponsiveDialogBody>
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-sm text-muted-foreground">
-                {bill.dueDays.join(" & ")} of every month
+                {ordinal(bill.dueDay)} of every month
               </span>
               <span className="tnum text-2xl font-semibold">
                 {formatMoney(bill.amount)}

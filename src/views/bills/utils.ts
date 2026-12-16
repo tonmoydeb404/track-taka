@@ -31,13 +31,3 @@ export function dueLabel(status: BillStatus): string {
   if (status.state === "due") return "Due today"
   return `In ${status.daysUntil} day${status.daysUntil === 1 ? "" : "s"} · ${friendlyDay(`${status.next.dayKey}T12:00:00`)}`
 }
-
-/** The day-of-month suffix used in the bill list: 1st, 22nd. */
-export function ordinal(day: number): string {
-  const mod10 = day % 10
-  const mod100 = day % 100
-  if (mod10 === 1 && mod100 !== 11) return `${day}st`
-  if (mod10 === 2 && mod100 !== 12) return `${day}nd`
-  if (mod10 === 3 && mod100 !== 13) return `${day}rd`
-  return `${day}th`
-}

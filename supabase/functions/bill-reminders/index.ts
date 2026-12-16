@@ -46,7 +46,7 @@ type BillRow = {
   user_id: string
   name: string
   amount: number
-  dueDays: number[]
+  dueDay: number
   remindDaysBefore: number
   paidPeriods: string[]
   snoozedUntil: string | null
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
   const { data: bills, error: billsError } = await admin
     .from("bills")
     .select(
-      "id, user_id, name, amount, dueDays, remindDaysBefore, paidPeriods, snoozedUntil, createdAt"
+      "id, user_id, name, amount, dueDay, remindDaysBefore, paidPeriods, snoozedUntil, createdAt"
     )
     .eq("active", true)
   if (billsError) {
@@ -117,7 +117,6 @@ Deno.serve(async (req) => {
     // Same decision as the app's shouldRemindToday — sparse cadence: the
     // lead day before, the due day itself, and the lead day after (overdue).
     // Never a daily nag.
-    const dueDays: number[] = bill.dueDays ?? []
     const paid: string[] = bill.paidPeriods ?? []
     const snoozedThrough =
       bill.snoozedUntil !== null && bill.snoozedUntil > today
@@ -126,25 +125,25 @@ Deno.serve(async (req) => {
 
     let periodKey: string | null = null
     let daysUntil = 0
-    const sorted = [...dueDays].sort((a, b) => a - b)
     // Occurrences before the bill was created never existed — a bill added
     // on the 20th with a due day of the 5th is not overdue on creation.
     const createdDay = bill.createdAt ? bill.createdAt.slice(0, 10) : null
-    for (const dueDay of sorted) {
-      const effective = Math.min(dueDay, clampedLast)
-      const dayKey = `${month}-${String(effective).padStart(2, "0")}`
-      const key = `${month}:${dueDay}`
-      if (paid.includes(key)) continue
-      if (createdDay !== null && dayKey < createdDay) continue
+    const dueDay = bill.dueDay ?? 1
+    // A due day past the month's end clamps to its last day (a 31st lands
+    // on Feb 28/29) — the same cut as the app's clampedDueDay.
+    const effective = Math.min(dueDay, clampedLast)
+    const dayKey = `${month}-${String(effective).padStart(2, "0")}`
+    const key = `${month}:${dueDay}`
+    if (!paid.includes(key) && (createdDay === null || dayKey >= createdDay)) {
       const delta = diffDays(today, dayKey)
       const scheduled =
         delta === 0 ||
         delta === bill.remindDaysBefore ||
         delta === -bill.remindDaysBefore
-      if (!scheduled && !snoozePromisedToday) continue
-      periodKey = key
-      daysUntil = delta
-      break
+      if (scheduled || snoozePromisedToday) {
+        periodKey = key
+        daysUntil = delta
+      }
     }
 
     const subs = subsByUser.get(bill.user_id) ?? []

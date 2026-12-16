@@ -21,10 +21,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useIsMobile } from "@/hooks"
 import type { BillDoc } from "@/lib/db"
-import { formatMoney, type BillStatus } from "@/lib/domain"
+import { formatMoney, ordinal, type BillStatus } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
-import { BILL_STATE_META, dueLabel, ordinal } from "../utils"
+import { BILL_STATE_META, dueLabel } from "../utils"
 
 interface BillRowProps {
   bill: BillDoc
@@ -50,7 +50,7 @@ export function BillRow({
 }: BillRowProps) {
   const isMobile = useIsMobile()
   const { Icon, className: tone } = BILL_STATE_META[status.state]
-  const cadence = bill.dueDays.map(ordinal).join(" & ") + " monthly"
+  const cadence = `${ordinal(bill.dueDay)} monthly`
 
   const row = (
     <div

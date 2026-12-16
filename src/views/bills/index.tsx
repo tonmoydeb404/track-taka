@@ -56,7 +56,7 @@ export function BillsPage() {
     amount: number
     categoryId: string
     accountId?: string
-    dueDays: number[]
+    dueDay: number
     remindDaysBefore: number
   }) {
     try {
