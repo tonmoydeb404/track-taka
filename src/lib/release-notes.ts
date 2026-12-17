@@ -13,6 +13,23 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.5.0",
+    date: "2026-12-17",
+    title: "Optional cloud sync, and bills that remind until paid",
+    highlights: [
+      "Sign in with Google to keep every device in step. Sync is optional and the app still works fully offline: signing in merges what you already have, signing out leaves it on the device, and conflicting edits resolve to the most recent change. Settings shows when sync last ran and what went wrong, if anything.",
+      "Recurring bills with push reminders: set a due day and a lead, and your devices remind daily from the day before it is due until the cycle is settled. Pay straight from the notification with a prefilled quick entry, manage every device from Settings, and bills carry a dot in the navigation while they need attention.",
+      "Money lent to a person is no longer spending. Person accounts track who owes you what, lend and settle-up are plain transfers, and the total balance only ever counts your own accounts.",
+      "Budgets are now plans that carry forward, so past months keep the limits that governed them, with an optional budget for all spending on top and a warning when category plans over-commit it.",
+      "Transfers can carry a charge. The fee saves as a linked Fees expense on the source account, transfers and charges cross-link in both detail sheets, and the form shows what actually leaves the account.",
+      "Accounts can wear Bangladeshi provider logos. Type a name like bKash, Nagad, Rocket or DBBL and the logo attaches itself; existing accounts named after a provider light up too.",
+      "Every money field shows thousands separators while you type, with inline math (120+80*2) and the caret behaviour intact.",
+      "Quick entry gains Family, Rent, Groceries, Subscriptions, Charity and Travel categories, and an edited transfer can be turned into an expense or income.",
+      "The mobile bottom bar is a floating dock with a sliding highlight. Khata rows suggest what you wrote before, attach suggestions under their field, and commit reliably on touch.",
+      "A privacy policy and a terms page now live at their own addresses.",
+    ],
+  },
+  {
     version: "3.4.0",
     date: "2026-11-03",
     title: "Khata notes, and a friendlier first run",
