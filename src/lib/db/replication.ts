@@ -10,6 +10,7 @@ import { getDatabase } from "./database"
 import type {
   AccountDoc,
   BillDoc,
+  BillSettlementDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -205,6 +206,20 @@ export function startSync(client: SupabaseClient): Promise<void> {
         retryTime: 5_000,
       }),
       replicateSupabase({
+        replicationIdentifier: "supabase-bill-settlements@v1",
+        collection: db.billSettlements,
+        client,
+        tableName: "bill_settlements",
+        pull: {
+          batchSize: 100,
+          modifier: (doc) =>
+            withoutSyncColumns(doc) as WithDeleted<BillSettlementDoc>,
+        },
+        push: { batchSize: 20 },
+        live: true,
+        retryTime: 5_000,
+      }),
+      replicateSupabase({
         replicationIdentifier: "supabase-notes@v1",
         collection: db.notes,
         client,
@@ -297,6 +312,7 @@ export type LocalDataCounts = {
   transactions: number
   budgets: number
   bills: number
+  billSettlements: number
   notes: number
   total: number
 }
@@ -309,18 +325,21 @@ export type LocalDataCounts = {
  */
 export async function getLocalDataCounts(): Promise<LocalDataCounts> {
   const db = await getDatabase()
-  const [accounts, transactions, budgets, bills, notes] = await Promise.all([
-    db.accounts.find().exec(),
-    db.transactions.find().exec(),
-    db.budgets.find().exec(),
-    db.bills.find().exec(),
-    db.notes.find().exec(),
-  ])
+  const [accounts, transactions, budgets, bills, billSettlements, notes] =
+    await Promise.all([
+      db.accounts.find().exec(),
+      db.transactions.find().exec(),
+      db.budgets.find().exec(),
+      db.bills.find().exec(),
+      db.billSettlements.find().exec(),
+      db.notes.find().exec(),
+    ])
   const counts = {
     accounts: accounts.length,
     transactions: transactions.length,
     budgets: budgets.length,
     bills: bills.length,
+    billSettlements: billSettlements.length,
     notes: notes.length,
   }
   return {

@@ -80,10 +80,10 @@ export function AccountSheet({
               ? `${formatBalance(balances.get(account.id) ?? 0)}${
                   isPersonAccount(account)
                     ? (balances.get(account.id) ?? 0) > 0
-                      ? " — they owe you"
+                      ? " (they owe you)"
                       : (balances.get(account.id) ?? 0) < 0
-                        ? " — you owe them"
-                        : " — settled up"
+                        ? " (you owe them)"
+                        : " (settled up)"
                     : ""
                 }`
               : ""}{" "}

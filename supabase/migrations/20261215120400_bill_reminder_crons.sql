@@ -75,7 +75,10 @@ select cron.schedule(
       'content-type', 'application/json',
       'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'service_key')
     ),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    -- The default 5s once died on a DNS lookup alone; the whole day's alarm
+    -- hangs on this one call, so give the TLS+DNS path room.
+    timeout_milliseconds := 15000
   ) as request_id;
   $$
 );
@@ -91,7 +94,8 @@ select cron.schedule(
       'content-type', 'application/json',
       'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'service_key')
     ),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 15000
   ) as request_id;
   $$
 );

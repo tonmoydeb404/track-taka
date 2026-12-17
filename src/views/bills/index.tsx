@@ -74,7 +74,7 @@ export function BillsPage() {
           ...draft,
           accountId: draft.accountId ?? "",
         })
-        toast.success("Bill added — it will remind you before the due day")
+        toast.success("Bill added. It will remind you before the due day")
       }
       modal.close()
     } catch (e) {
@@ -94,7 +94,7 @@ export function BillsPage() {
   async function snooze(bill: (typeof statuses)[number]["bill"]) {
     try {
       await billActions.snooze(bill.id)
-      toast("Snoozed — reminders resume tomorrow")
+      toast("Snoozed. Reminders resume tomorrow")
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not snooze")
     }
@@ -176,7 +176,7 @@ export function BillsPage() {
         <EmptyState
           icon={BellRing}
           title="No recurring bills yet"
-          description="Rent, subscriptions, the TV bill — add anything you pay every month and Track Taka will remind you before it is due."
+          description="Rent, subscriptions, the TV bill. Add anything you pay every month and Track Taka will remind you before it is due."
           action={
             <Button onClick={() => modal.open("new")}>
               <Plus aria-hidden="true" />

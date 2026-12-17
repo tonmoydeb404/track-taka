@@ -186,7 +186,7 @@ function SyncMergeDialogContent({
         <p className="text-xs text-muted-foreground">
           Starting fresh wipes the local copy on this device, then downloads
           your account&rsquo;s cloud data. Records only on this device would be
-          lost — export a backup from Settings &rarr; Data first if unsure.
+          lost. Export a backup from Settings &rarr; Data first if unsure.
         </p>
       </ResponsiveDialogBody>
     </>

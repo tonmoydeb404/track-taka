@@ -21,8 +21,9 @@ export type AccountDoc = {
 
 /**
  * A recurring payment (the TV bill, the rent). Monthly on one day; reminders
- * arrive daily from `remindDaysBefore` days out until the period is settled
- * or snoozed.
+ * arrive daily from `remindDaysBefore` days out until the cycle is settled
+ * or snoozed. Settlement itself lives in the `bill_settlements` collection,
+ * one row per settled cycle.
  */
 export type BillDoc = {
   id: string
@@ -36,8 +37,6 @@ export type BillDoc = {
   /** Remind daily starting this many days before each due day. */
   remindDaysBefore: number
   active: boolean
-  /** Settled period keys ('YYYY-MM:DD'), newest last, pruned over time. */
-  paidPeriods: string[]
   /** Day key ('YYYY-MM-DD') reminders resume after; null = not snoozed. */
   snoozedUntil: string | null
   createdAt: string
@@ -59,6 +58,27 @@ export type TransactionDoc = {
   description: string
   /** ISO timestamp of when the transaction happened. */
   date: string
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * One settled cycle of a recurring bill: the settlement state the reminders
+ * and the bills screen read. A payment creates a row linked to its
+ * transaction; "skip for this month" creates one without a transaction.
+ * Deterministic id (`billId|month`) so two devices settling the same cycle
+ * converge on a single document.
+ */
+export type BillSettlementDoc = {
+  /** Derived by RxDB: `${billId}|${month}`. */
+  id: string
+  billId: string
+  /** The settled cycle ('YYYY-MM'), independent of the bill's current due day. */
+  month: string
+  /** True when the cycle was settled without recording an expense. */
+  skipped: boolean
+  /** The payment transaction that settled it; null for skips. */
+  transactionId: string | null
   createdAt: string
   updatedAt: string
 }

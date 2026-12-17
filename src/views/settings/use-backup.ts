@@ -17,6 +17,7 @@ export type ImportResult = {
   transactions: number
   budgets: number
   bills: number
+  billSettlements: number
   notes: number
 }
 
@@ -28,15 +29,23 @@ export function useBackup() {
   /** Downloads every document as JSON and records the backup time. */
   const exportBackup = useCallback(async (): Promise<void> => {
     const db = await getDatabase()
-    const [accounts, transactions, budgets, bills, notes, settings] =
-      await Promise.all([
-        db.accounts.find().exec(),
-        db.transactions.find().exec(),
-        db.budgets.find().exec(),
-        db.bills.find().exec(),
-        db.notes.find().exec(),
-        db.settings.find().exec(),
-      ])
+    const [
+      accounts,
+      transactions,
+      budgets,
+      bills,
+      billSettlements,
+      notes,
+      settings,
+    ] = await Promise.all([
+      db.accounts.find().exec(),
+      db.transactions.find().exec(),
+      db.budgets.find().exec(),
+      db.bills.find().exec(),
+      db.billSettlements.find().exec(),
+      db.notes.find().exec(),
+      db.settings.find().exec(),
+    ])
     const now = new Date().toISOString()
     const payload: BackupFile = {
       app: BACKUP_APP,
@@ -49,6 +58,9 @@ export function useBackup() {
       budgets: budgets.map((d) => d.toJSON() as BackupFile["budgets"][0]),
       bills: bills.map(
         (d) => d.toJSON() as NonNullable<BackupFile["bills"]>[number]
+      ),
+      billSettlements: billSettlements.map(
+        (d) => d.toJSON() as NonNullable<BackupFile["billSettlements"]>[number]
       ),
       notes: notes.map(
         (d) => d.toJSON() as NonNullable<BackupFile["notes"]>[number]
@@ -89,10 +101,16 @@ export function useBackup() {
         await db.budgets.bulkUpsert(data.budgets),
         await db.bills.bulkUpsert(data.bills),
       ]
+      // Settlements can reference bills and transactions; both landed above.
+      const settlementsResult =
+        data.billSettlements.length > 0
+          ? await db.billSettlements.bulkUpsert(data.billSettlements)
+          : null
       const notesResult =
         data.notes.length > 0 ? await db.notes.bulkUpsert(data.notes) : null
       const failed =
         results.reduce((n, r) => n + r.error.length, 0) +
+        (settlementsResult?.error.length ?? 0) +
         (notesResult?.error.length ?? 0)
       if (failed > 0) {
         throw new Error(
@@ -104,17 +122,19 @@ export function useBackup() {
         transactions: results[1].success.length,
         budgets: results[2].success.length,
         bills: results[3].success.length,
+        billSettlements: settlementsResult?.success.length ?? 0,
         notes: notesResult?.success.length ?? 0,
       }
     },
     []
   )
 
-  /** Removes every account, transaction, budget, bill and khata row. Settings are kept. */
+  /** Removes every account, transaction, budget, bill, settlement and khata row. Settings are kept. */
   const deleteAllData = useCallback(async (): Promise<void> => {
     const db = await getDatabase()
     await db.transactions.find().remove()
     await db.budgets.find().remove()
+    await db.billSettlements.find().remove()
     await db.bills.find().remove()
     await db.notes.find().remove()
     await db.accounts.find().remove()

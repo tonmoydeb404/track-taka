@@ -169,7 +169,7 @@ export function AccountDialog({
           <ResponsiveDialogDescription>
             {editing
               ? "Update the name, type, colour or opening balance."
-              : "Wallets, mobile money, bank accounts — they all live here."}
+              : "Wallets, mobile money, bank accounts. They all live here."}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -256,8 +256,8 @@ export function AccountDialog({
             {isPerson ? (
               <p className="text-xs text-muted-foreground">
                 Money someone is holding for you. Lend with a transfer to them,
-                record repayments as transfers back — it never counts as
-                spending or income, and stays out of your total balance.
+                record repayments as transfers back; it never counts as spending
+                or income, and stays out of your total balance.
               </p>
             ) : null}
           </div>
@@ -268,7 +268,7 @@ export function AccountDialog({
               <div className="flex min-h-9 items-center gap-3">
                 <AccountIcon type={form.type} name={form.name} />
                 <p className="text-sm text-muted-foreground">
-                  {provider.label} — matched from the name
+                  {provider.label}, matched from the name
                 </p>
               </div>
             </div>
@@ -333,7 +333,7 @@ export function AccountDialog({
             ) : (
               <p className="text-xs text-muted-foreground">
                 {isPerson
-                  ? "What they are holding right now — money they owe you — before any tracked activity."
+                  ? "What they are holding right now (the money they owe you), before any tracked activity."
                   : "What the account holds right now, before any tracked activity."}
               </p>
             )}

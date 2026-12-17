@@ -172,7 +172,7 @@ export function RemindersCard({ className }: { className?: string }) {
 
       {signedOut ? (
         <p className="mt-3 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-          Reminders live in your Track Taka account —{" "}
+          Reminders live in your Track Taka account:{" "}
           {isAuthConfigured
             ? "sign in with Google to enable them."
             : "sign in once cloud sync is set up."}
@@ -209,7 +209,7 @@ export function RemindersCard({ className }: { className?: string }) {
       ) : null}
       {phase.kind === "off" && permission === "denied" ? (
         <p className="mt-3 rounded-lg bg-expense/10 px-3 py-2.5 text-sm text-expense">
-          Notifications are blocked for this site — allow them in the browser
+          Notifications are blocked for this site. Allow them in the browser
           settings, then enable again.
         </p>
       ) : null}
@@ -217,7 +217,7 @@ export function RemindersCard({ className }: { className?: string }) {
         <p className="mt-3 rounded-lg bg-income/10 px-3 py-2.5 text-sm text-foreground">
           Reminders are on for this device.
           {deviceCount !== null && deviceCount > 1
-            ? ` ${deviceCount} devices receive reminders — enable on any other device to add it.`
+            ? ` ${deviceCount} devices receive reminders. Enable on any other device to add it.`
             : " Enable on your other devices to remind them too."}
         </p>
       ) : null}

@@ -115,7 +115,7 @@ export function BudgetsPage() {
   const overCount = statuses.filter((s) => s.state === "over").length
   const overTotalWarning =
     totalStatus && categoryPlanned > totalStatus.budget.limit
-      ? `Category budgets add up to more than your total — you are over-committed by the difference.`
+      ? `Category budgets add up to more than your total. You are over-committed by the difference.`
       : null
   const canAdd = EXPENSE_CATEGORIES.some((c) => !taken.has(c.id))
 

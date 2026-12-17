@@ -45,19 +45,13 @@ export const NAV_GROUPS: NavItem[][] = [
 ]
 
 /** Mobile dock: only three tabs (plus More), so each has room to breathe
- * beside the Add button. Accounts and Budgets stay reachable from More and
- * from their summaries on Home. */
+ * beside the Add button. Bills, Budgets and Khata stay reachable from More
+ * and from their summaries on Home. */
 export const MOBILE_TABS: NavItem[] = [
   { ...OVERVIEW, label: "Home" },
   { ...TRANSACTIONS, label: "History" },
-  BILLS,
+  ACCOUNTS,
 ]
 
 /** Everything else lives behind "More" on mobile. */
-export const MORE_ITEMS: NavItem[] = [
-  ACCOUNTS,
-  BUDGETS,
-  NOTE,
-  ANALYTICS,
-  SETTINGS,
-]
+export const MORE_ITEMS: NavItem[] = [BILLS, BUDGETS, NOTE, ANALYTICS, SETTINGS]

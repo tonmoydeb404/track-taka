@@ -4,7 +4,6 @@ import type { BillDoc } from "@/lib/db"
 import {
   billDueDayKey,
   billOccurrences,
-  billPeriodKey,
   billStatus,
   clampedDueDay,
   shouldRemindToday,
@@ -19,9 +18,9 @@ const bill = (over: Partial<BillDoc> = {}): BillDoc => ({
   dueDay: 5,
   remindDaysBefore: 3,
   active: true,
-  paidPeriods: [],
   snoozedUntil: null,
-  createdAt: "",
+  // Created New Year's Day 2027: the December occurrence never existed.
+  createdAt: new Date(2027, 0, 1, 12).toISOString(),
   updatedAt: "",
   ...over,
 })
@@ -35,11 +34,9 @@ describe("bill dates", () => {
   })
 
   it("lists occurrences per month with clamped days and settled flags", () => {
-    const b = bill({
-      dueDay: 25,
-      paidPeriods: [billPeriodKey("2027-01", 25)],
-    })
-    const occurrences = billOccurrences(b, ["2027-01", "2027-02"])
+    const b = bill({ dueDay: 25 })
+    const settled = new Set(["2027-01"])
+    const occurrences = billOccurrences(b, ["2027-01", "2027-02"], settled)
     expect(occurrences.map((o) => [o.dayKey, o.settled])).toEqual([
       ["2027-01-25", true],
       ["2027-02-25", false],
@@ -47,10 +44,11 @@ describe("bill dates", () => {
   })
 
   it("yields exactly one occurrence per month", () => {
-    const occurrences = billOccurrences(bill({ dueDay: 20 }), [
-      "2027-01",
-      "2027-02",
-    ])
+    const occurrences = billOccurrences(
+      bill({ dueDay: 20 }),
+      ["2027-01", "2027-02"],
+      new Set()
+    )
     expect(occurrences.map((o) => o.dayKey)).toEqual([
       "2027-01-20",
       "2027-02-20",
@@ -60,24 +58,27 @@ describe("bill dates", () => {
 
 describe("billStatus", () => {
   it("counts down inside the reminder window", () => {
-    const status = billStatus(bill(), "2027-01-02")
+    const status = billStatus(bill(), "2027-01-02", new Set())
     expect(status.state).toBe("upcoming")
     expect(status.daysUntil).toBe(3)
     expect(status.isReminderDay).toBe(true)
   })
 
   it("marks due day and overdue states", () => {
-    expect(billStatus(bill(), "2027-01-05").state).toBe("due")
-    const overdue = billStatus(bill(), "2027-01-08")
+    expect(billStatus(bill(), "2027-01-05", new Set()).state).toBe("due")
+    const overdue = billStatus(bill(), "2027-01-08", new Set())
     expect(overdue.state).toBe("overdue")
     expect(overdue.daysUntil).toBe(-3)
-    // The overdue ping lands exactly `lead` days past the due date.
+    // Every overdue day is a reminder day — the nag doesn't stop until the
+    // cycle is settled.
     expect(overdue.isReminderDay).toBe(true)
+    expect(billStatus(bill(), "2027-01-10", new Set()).isReminderDay).toBe(true)
+    expect(billStatus(bill(), "2027-01-20", new Set()).isReminderDay).toBe(true)
   })
 
   it("rolls to the next month's occurrence once settled", () => {
-    const b = bill({ paidPeriods: [billPeriodKey("2027-01", 5)] })
-    const status = billStatus(b, "2027-01-06")
+    const b = bill({ dueDay: 5 })
+    const status = billStatus(b, "2027-01-06", new Set(["2026-12", "2027-01"]))
     expect(status.next?.dayKey).toBe("2027-02-05")
     expect(status.daysUntil).toBe(30)
   })
@@ -85,19 +86,21 @@ describe("billStatus", () => {
   it("honors the snooze, but the promised tomorrow still pings", () => {
     const b = bill({ snoozedUntil: "2027-01-05" })
     // Quiet through the snooze...
-    expect(billStatus(b, "2027-01-03").isReminderDay).toBe(false)
-    expect(billStatus(b, "2027-01-04").isReminderDay).toBe(false)
+    expect(billStatus(b, "2027-01-03", new Set()).isReminderDay).toBe(false)
+    expect(billStatus(b, "2027-01-04", new Set()).isReminderDay).toBe(false)
     // ...but the promised day (the 5th) fires even though the due day fell
     // inside the snooze.
-    expect(billStatus(b, "2027-01-05").isReminderDay).toBe(true)
-    expect(billStatus(b, "2027-01-06").isReminderDay).toBe(false)
+    expect(billStatus(b, "2027-01-05", new Set()).isReminderDay).toBe(true)
+    // And the nag resumes the day after the snooze passes.
+    expect(billStatus(b, "2027-01-06", new Set()).isReminderDay).toBe(true)
   })
 
   it("reports all-settled bills as such", () => {
-    const b = bill({
-      paidPeriods: [billPeriodKey("2027-01", 5), billPeriodKey("2027-02", 5)],
-    })
-    expect(billStatus(b, "2027-01-05").settled).toBe(true)
+    const b = bill({ dueDay: 5 })
+    expect(
+      billStatus(b, "2027-01-05", new Set(["2026-12", "2027-01", "2027-02"]))
+        .settled
+    ).toBe(true)
   })
 
   it("never flags occurrences that predate the bill's creation", () => {
@@ -106,9 +109,8 @@ describe("billStatus", () => {
     const b = bill({
       createdAt: new Date(2027, 0, 8, 12).toISOString(),
       dueDay: 5,
-      paidPeriods: [],
     })
-    const status = billStatus(b, "2027-01-09")
+    const status = billStatus(b, "2027-01-09", new Set())
     expect(status.state).toBe("upcoming")
     expect(status.next?.dayKey).toBe("2027-02-05")
     // Created on the due day itself: today counts.
@@ -116,31 +118,55 @@ describe("billStatus", () => {
       createdAt: new Date(2027, 0, 5, 12).toISOString(),
       dueDay: 5,
     })
-    expect(billStatus(createdToday, "2027-01-05").state).toBe("due")
+    expect(billStatus(createdToday, "2027-01-05", new Set()).state).toBe("due")
+  })
+
+  it("keeps nagging across a month rollover for an unsettled cycle", () => {
+    // The December cycle is unsettled: January must not silence it — the
+    // alarm stops only when the cycle is paid or skipped.
+    const b = bill({
+      createdAt: new Date(2026, 11, 1, 12).toISOString(),
+    })
+    const status = billStatus(b, "2027-01-06", new Set())
+    expect(status.state).toBe("overdue")
+    expect(status.next?.dayKey).toBe("2026-12-05")
+    expect(status.isReminderDay).toBe(true)
   })
 })
 
 describe("shouldRemindToday", () => {
-  it("pings the lead day, the due day and the lead day overdue — not daily", () => {
-    expect(shouldRemindToday(bill(), "2027-01-02")).toBe(true)
-    expect(shouldRemindToday(bill(), "2027-01-05")).toBe(true)
-    expect(shouldRemindToday(bill(), "2027-01-08")).toBe(true)
-    // The quiet days in between and beyond.
-    expect(shouldRemindToday(bill(), "2027-01-03")).toBe(false)
-    expect(shouldRemindToday(bill(), "2027-01-04")).toBe(false)
-    expect(shouldRemindToday(bill(), "2027-01-10")).toBe(false)
+  it("nags daily from the lead day through the due day, and every overdue day", () => {
+    const settled = new Set<string>()
+    // Inside the lead window and the due day itself.
+    expect(shouldRemindToday(bill(), "2027-01-02", settled)).toBe(true)
+    expect(shouldRemindToday(bill(), "2027-01-03", settled)).toBe(true)
+    expect(shouldRemindToday(bill(), "2027-01-04", settled)).toBe(true)
+    expect(shouldRemindToday(bill(), "2027-01-05", settled)).toBe(true)
+    // Overdue: every single day until paid.
+    expect(shouldRemindToday(bill(), "2027-01-08", settled)).toBe(true)
+    expect(shouldRemindToday(bill(), "2027-01-10", settled)).toBe(true)
+    expect(shouldRemindToday(bill(), "2027-01-20", settled)).toBe(true)
+    // Quiet only before the lead window opens.
+    expect(shouldRemindToday(bill(), "2027-01-01", settled)).toBe(false)
+    expect(shouldRemindToday(bill(), "2026-12-30", settled)).toBe(false)
+  })
+
+  it("stops once the cycle is settled", () => {
+    expect(
+      shouldRemindToday(bill({ dueDay: 5 }), "2027-01-06", new Set(["2027-01"]))
+    ).toBe(false)
   })
 
   it("fires the snooze-promised tomorrow and stays quiet when inactive", () => {
     expect(
-      shouldRemindToday(bill({ snoozedUntil: "2027-01-03" }), "2027-01-03")
-    ).toBe(true)
-    expect(shouldRemindToday(bill({ active: false }), "2027-01-02")).toBe(false)
-    expect(
       shouldRemindToday(
-        bill({ paidPeriods: [billPeriodKey("2027-01", 5)] }),
-        "2027-01-02"
+        bill({ snoozedUntil: "2027-01-03" }),
+        "2027-01-03",
+        new Set()
       )
+    ).toBe(true)
+    expect(
+      shouldRemindToday(bill({ active: false }), "2027-01-02", new Set())
     ).toBe(false)
   })
 })

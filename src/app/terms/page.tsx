@@ -75,14 +75,14 @@ export default function TermsPage() {
         <p>
           To the extent permitted by law, Track Taka&rsquo;s authors are not
           liable for lost data or other damages arising from your use of the
-          service. Keep backups of your records — the export tool in Settings
+          service. Keep backups of your records. The export tool in Settings
           &rarr; Data exists for exactly that.
         </p>
       </LegalSection>
 
       <LegalSection id="licence" title="Licence and contact">
         <p>
-          The app is open source — see the repository linked in the site footer.
+          The app is open source, see the repository linked in the site footer.
           Questions about these terms: tonmoydeb404@gmail.com.
         </p>
       </LegalSection>

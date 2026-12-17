@@ -3,6 +3,7 @@ import type { RxJsonSchema } from "rxdb/plugins/core"
 import type {
   AccountDoc,
   BillDoc,
+  BillSettlementDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -138,8 +139,10 @@ export const noteSchema: RxJsonSchema<NoteDoc> = {
 export const billSchema: RxJsonSchema<BillDoc> = {
   title: "bill",
   // v1: `dueDays` (an array, up to ten "split payments") became the single
-  // `dueDay`. database.ts carries the 0 → 1 migration strategy.
-  version: 1,
+  // `dueDay`. v2: `paidPeriods` moved out to the bill_settlements collection
+  // (one row per settled cycle), so bills carry no array fields. database.ts
+  // carries the migration strategies.
+  version: 2,
   primaryKey: "id",
   type: "object",
   properties: {
@@ -151,11 +154,6 @@ export const billSchema: RxJsonSchema<BillDoc> = {
     dueDay: { type: "integer", minimum: 1, maximum: 31 },
     remindDaysBefore: { type: "integer", minimum: 0, maximum: 14 },
     active: { type: "boolean" },
-    paidPeriods: {
-      type: "array",
-      items: { type: "string", maxLength: 12 },
-      maxItems: 120,
-    },
     snoozedUntil: { type: ["string", "null"], maxLength: 10 },
     createdAt: ISO,
     updatedAt: ISO,
@@ -169,12 +167,44 @@ export const billSchema: RxJsonSchema<BillDoc> = {
     "dueDay",
     "remindDaysBefore",
     "active",
-    "paidPeriods",
     "snoozedUntil",
     "createdAt",
     "updatedAt",
   ],
   indexes: ["updatedAt"],
+}
+
+export const billSettlementSchema: RxJsonSchema<BillSettlementDoc> = {
+  title: "bill-settlement",
+  version: 0,
+  // Derived: `${billId}|${month}` — a cycle settles once, so two devices
+  // writing the same settlement converge on one document (same pattern as
+  // the budgets collection).
+  primaryKey: {
+    key: "id",
+    fields: ["billId", "month"],
+    separator: "|",
+  },
+  type: "object",
+  properties: {
+    id: { type: "string", maxLength: 80 },
+    billId: ID,
+    month: { type: "string", maxLength: 7 },
+    skipped: { type: "boolean" },
+    transactionId: { type: ["string", "null"], maxLength: 64 },
+    createdAt: ISO,
+    updatedAt: ISO,
+  },
+  required: [
+    "id",
+    "billId",
+    "month",
+    "skipped",
+    "transactionId",
+    "createdAt",
+    "updatedAt",
+  ],
+  indexes: ["billId"],
 }
 
 export const settingsSchema: RxJsonSchema<SettingsDoc> = {

@@ -1,6 +1,7 @@
 import type {
   AccountDoc,
   BillDoc,
+  BillSettlementDoc,
   BudgetDoc,
   NoteDoc,
   SettingsDoc,
@@ -18,6 +19,9 @@ export type BackupFile = {
   transactions: TransactionDoc[]
   budgets: BudgetDoc[]
   bills?: BillDoc[]
+  /** One row per settled bill cycle. Optional: backups made before the
+   * bills-rework lack them. */
+  billSettlements?: BillSettlementDoc[]
   /** Khata paper rows. Optional: backups made before the khata lack them. */
   notes?: NoteDoc[]
   settings: SettingsDoc[]
@@ -26,7 +30,11 @@ export type BackupFile = {
 export type ParsedBackup = Pick<
   BackupFile,
   "accounts" | "transactions" | "budgets"
-> & { bills: BillDoc[]; notes: NoteDoc[] }
+> & {
+  bills: BillDoc[]
+  billSettlements: BillSettlementDoc[]
+  notes: NoteDoc[]
+}
 
 type Row = Record<string, unknown>
 
@@ -146,14 +154,31 @@ export function parseBackup(raw: unknown): ParsedBackup {
         isDueDay(b.dueDay) &&
         isInt(b.remindDaysBefore) &&
         typeof b.active === "boolean" &&
-        Array.isArray(b.paidPeriods) &&
-        (b.paidPeriods as unknown[]).every(isStr) &&
         (b.snoozedUntil === null ||
           b.snoozedUntil === undefined ||
           isStr(b.snoozedUntil)) &&
         isStr(b.createdAt) &&
         isStr(b.updatedAt),
       "bills",
+      i
+    )
+  )
+
+  // Settlements arrived with the bills rework: older backups lack them.
+  const billSettlements =
+    raw.billSettlements === undefined ? [] : list(raw, "billSettlements")
+  billSettlements.forEach((s, i) =>
+    check(
+      isStr(s.id) &&
+        isStr(s.billId) &&
+        isStr(s.month) &&
+        typeof s.skipped === "boolean" &&
+        (s.transactionId === null ||
+          s.transactionId === undefined ||
+          isStr(s.transactionId)) &&
+        isStr(s.createdAt) &&
+        isStr(s.updatedAt),
+      "billSettlements",
       i
     )
   )
@@ -168,6 +193,7 @@ export function parseBackup(raw: unknown): ParsedBackup {
     transactions: transactions.map((t) => ({
       ...t,
       feeForId: typeof t.feeForId === "string" ? t.feeForId : null,
+      billId: typeof t.billId === "string" ? t.billId : null,
     })) as unknown as TransactionDoc[],
     budgets: budgets.map((b) => {
       // Old backups carry `month`; strip it so only schema fields remain.
@@ -184,6 +210,11 @@ export function parseBackup(raw: unknown): ParsedBackup {
       ...b,
       snoozedUntil: typeof b.snoozedUntil === "string" ? b.snoozedUntil : null,
     })) as unknown as BillDoc[],
+    billSettlements: billSettlements.map((s) => ({
+      ...s,
+      transactionId:
+        typeof s.transactionId === "string" ? s.transactionId : null,
+    })) as unknown as BillSettlementDoc[],
     notes: notes as unknown as NoteDoc[],
   }
 }

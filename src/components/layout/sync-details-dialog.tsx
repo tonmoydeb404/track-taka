@@ -79,7 +79,7 @@ function SyncDetailsBody({ onDone }: { onDone: () => void }) {
       ? {
           icon: CloudOff,
           tone: "text-warning",
-          title: "Offline — will catch up",
+          title: "Offline, will catch up",
           detail:
             "Everything you add is saved here and syncs when the connection returns.",
         }
@@ -87,7 +87,7 @@ function SyncDetailsBody({ onDone }: { onDone: () => void }) {
         ? {
             icon: TriangleAlert,
             tone: "text-expense",
-            title: "Sync problem — retrying",
+            title: "Sync problem, retrying",
             detail: "Your changes are safe on this device in the meantime.",
           }
         : sync.phase === "syncing"
@@ -180,7 +180,7 @@ function SyncDetailsBody({ onDone }: { onDone: () => void }) {
               </p>
             ) : null}
             <p className="mt-2 text-xs text-muted-foreground">
-              Sync retries automatically every few seconds. Nothing is lost —
+              Sync retries automatically every few seconds. Nothing is lost.
               anything added while sync fails stays on this device and uploads
               once it works again.
             </p>

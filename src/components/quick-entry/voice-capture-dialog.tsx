@@ -124,7 +124,7 @@ export function VoiceCaptureDialog() {
       })
       setState("done")
       toast(
-        `Expense saved — ${formatMoney(amountPaisa)}${description.trim() ? ` · ${description.trim()}` : ""}`,
+        `Expense saved: ${formatMoney(amountPaisa)}${description.trim() ? ` · ${description.trim()}` : ""}`,
         {
           action: {
             label: "Undo",
@@ -174,7 +174,7 @@ export function VoiceCaptureDialog() {
             Voice entry
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription className="text-xs">
-            Add an expense by speaking — prototype flow.
+            Add an expense by speaking (prototype flow).
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -208,7 +208,7 @@ export function VoiceCaptureDialog() {
                 “Lunch 250 taka from bKash”
               </p>
               <p className="text-center text-[11px] text-muted-foreground">
-                Prototype — simulated parsing, no real speech recognition yet.
+                Prototype: simulated parsing, no real speech recognition yet.
               </p>
             </div>
           )}
@@ -286,7 +286,7 @@ export function VoiceCaptureDialog() {
           {state === "review" && (
             <div className="flex flex-col gap-4">
               <p className="rounded-lg bg-accent px-3 py-2 text-[11px] text-muted-foreground">
-                Simulated result — edit anything before saving.
+                Simulated result. Edit anything before saving.
               </p>
               <div className="space-y-1">
                 <Label

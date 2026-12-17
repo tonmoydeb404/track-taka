@@ -112,27 +112,32 @@ Deno.serve(async (req) => {
 
   const { data: bill, error: billError } = await admin
     .from("bills")
-    .select("paidPeriods, snoozedUntil")
+    .select("id, user_id, snoozedUntil")
     .eq("id", billId)
     .single()
   if (billError || !bill) {
-    return new Response("bill not found", { status: 404, headers: CORS })
+    return json({ error: "Bill not found" }, 404)
   }
 
   const now = new Date().toISOString()
-  const patch =
+  const { error } =
     action === "settle"
-      ? {
-          paidPeriods: [...((bill.paidPeriods as string[]) ?? []), periodKey],
-          snoozedUntil: null,
+      ? // The settlement row is the state reminders read; the id matches the
+        // app's derived key (billId|month) so the two converge.
+        await admin.from("bill_settlements").upsert({
+          id: `${billId}|${periodKey!.split(":")[0]}`,
+          user_id: bill.user_id,
+          billId: billId,
+          month: periodKey!.split(":")[0],
+          skipped: false,
+          transactionId: null,
+          createdAt: now,
           updatedAt: now,
-        }
-      : {
-          snoozedUntil: dhakaTomorrow(),
-          updatedAt: now,
-        }
-
-  const { error } = await admin.from("bills").update(patch).eq("id", billId)
+        })
+      : await admin
+          .from("bills")
+          .update({ snoozedUntil: dhakaTomorrow(), updatedAt: now })
+          .eq("id", billId)
   if (error) {
     return json({ error: error.message }, 500)
   }

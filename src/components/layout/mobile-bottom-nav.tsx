@@ -55,6 +55,10 @@ export function MobileBottomNav() {
     isRouteActive(pathname, item.view)
   )
 
+  // Bills lives behind More now, so its attention dot rides the More button.
+  const onBills = isRouteActive(pathname, "bills")
+  const moreDot = billsNeedAttention && !onBills
+
   // Position of the highlight: a tab's index, More's slot, or -1 for none.
   const tabCount = MOBILE_TABS.length + 1
   const activeIndex = moreActive
@@ -99,14 +103,11 @@ export function MobileBottomNav() {
 
   const linkTab = ({ view, label, icon }: NavItem) => {
     const active = isRouteActive(pathname, view)
-    // Only Bills carries a dot today, and only while its screen is closed.
-    const dot = view === "bills" && billsNeedAttention && !active
     return (
       <Link
         key={view}
         href={ROUTES[view]}
         aria-current={active ? "page" : undefined}
-        aria-label={dot ? `${label}, bills due` : undefined}
         onClick={(e) => {
           // Tapping the current tab scrolls to top, as native tab bars do
           if (active) {
@@ -117,7 +118,7 @@ export function MobileBottomNav() {
         }}
         className={tabClass(active)}
       >
-        {tabBody(label, icon, active, dot)}
+        {tabBody(label, icon, active)}
       </Link>
     )
   }
@@ -180,9 +181,10 @@ export function MobileBottomNav() {
                 aria-expanded={more.isOpen}
                 aria-haspopup="dialog"
                 aria-current={moreActive ? "page" : undefined}
+                aria-label={moreDot ? "More, bills due" : undefined}
                 className={tabClass(moreActive)}
               >
-                {tabBody("More", Ellipsis, moreActive)}
+                {tabBody("More", Ellipsis, moreActive, moreDot)}
               </button>
             </div>
           </div>

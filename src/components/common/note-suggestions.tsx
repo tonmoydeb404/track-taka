@@ -47,7 +47,7 @@ export function NoteSuggestions({
       aria-label={label}
       className={cn(
         // Grow out from under the field instead of popping in.
-        "flex flex-col gap-1.5 rounded-xl bg-muted/40 px-3 py-2.5 animate-in fade-in slide-in-from-top-1 duration-150 ease-out",
+        "flex animate-in flex-col gap-1.5 rounded-xl bg-muted/40 px-3 py-2.5 duration-150 ease-out fade-in slide-in-from-top-1",
         className
       )}
     >
@@ -69,16 +69,14 @@ export function NoteSuggestions({
             onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
             onClick={() => onSelect(suggestion.text)}
             title={
-              suggestion.uses > 1
-                ? `Used ${suggestion.uses} times`
-                : undefined
+              suggestion.uses > 1 ? `Used ${suggestion.uses} times` : undefined
             }
             style={{
               animationDelay: `${index * 25}ms`,
               animationFillMode: "backwards",
             }}
             className={cn(
-              "flex min-h-8 max-w-full touch-manipulation items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors select-none active:scale-95 animate-in fade-in zoom-in-95 duration-150 ease-out",
+              "flex min-h-8 max-w-full animate-in touch-manipulation items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors duration-150 ease-out select-none zoom-in-95 fade-in active:scale-95",
               index === highlightedIndex
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-card hover:bg-accent"

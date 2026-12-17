@@ -48,15 +48,18 @@ type BillRow = {
   amount: number
   dueDay: number
   remindDaysBefore: number
-  paidPeriods: string[]
   snoozedUntil: string | null
   /** ISO timestamp — occurrences before the bill existed don't exist. */
   createdAt: string
 }
 
+type SettlementRow = {
+  billId: string
+  month: string
+}
+
 type SubscriptionRow = {
   endpoint: string
-  secret: string
   p256dh: string
   auth: string
 }
@@ -65,10 +68,9 @@ type QueueMessage = {
   endpoint: string
   p256dh: string
   auth: string
-  secret: string
   bill_id: string
   period_key: string
-  /** Everything the service worker's showNotification needs, plus act. */
+  /** Everything the service worker's showNotification needs. */
   notification: Record<string, unknown>
 }
 
@@ -79,14 +81,25 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 403 })
   }
 
+  try {
+    return await handle()
+  } catch (error) {
+    console.error("bill-reminders crashed:", error)
+    return new Response(
+      JSON.stringify({ error: String(error), stack: (error as Error)?.stack }),
+      { status: 500, headers: { "content-type": "application/json" } }
+    )
+  }
+})
+
+async function handle(): Promise<Response> {
   const today = dhakaToday()
   const month = monthOf(today)
-  const clampedLast = daysInMonthOf(today)
 
   const { data: bills, error: billsError } = await admin
     .from("bills")
     .select(
-      "id, user_id, name, amount, dueDay, remindDaysBefore, paidPeriods, snoozedUntil, createdAt"
+      "id, user_id, name, amount, dueDay, remindDaysBefore, snoozedUntil, createdAt"
     )
     .eq("active", true)
   if (billsError) {
@@ -95,9 +108,27 @@ Deno.serve(async (req) => {
     })
   }
 
+  const { data: settlements, error: settlementsError } = await admin
+    .from("bill_settlements")
+    .select("billId, month")
+  if (settlementsError) {
+    return new Response(JSON.stringify({ error: settlementsError.message }), {
+      status: 500,
+    })
+  }
+  const settledByBill = new Map<string, Set<string>>()
+  for (const s of (settlements ?? []) as SettlementRow[]) {
+    let months = settledByBill.get(s.billId)
+    if (!months) {
+      months = new Set()
+      settledByBill.set(s.billId, months)
+    }
+    months.add(s.month)
+  }
+
   const { data: subs, error: subsError } = await admin
     .from("push_subscriptions")
-    .select("user_id, endpoint, secret, p256dh, auth")
+    .select("user_id, endpoint, p256dh, auth")
   if (subsError) {
     return new Response(JSON.stringify({ error: subsError.message }), {
       status: 500,
@@ -114,36 +145,42 @@ Deno.serve(async (req) => {
   let dueBills = 0
 
   for (const bill of (bills ?? []) as BillRow[]) {
-    // Same decision as the app's shouldRemindToday — sparse cadence: the
-    // lead day before, the due day itself, and the lead day after (overdue).
-    // Never a daily nag.
-    const paid: string[] = bill.paidPeriods ?? []
+    // Same decision as the app's shouldRemindToday: a daily alarm from
+    // `remindDaysBefore` days before the due date through the due date, and
+    // every day after while the cycle stays unsettled — paying it or
+    // snoozing ("remind me tomorrow") is the only silence. Looking across
+    // the previous, current and next month keeps an unsettled cycle nagging
+    // across a month rollover.
     const snoozedThrough =
       bill.snoozedUntil !== null && bill.snoozedUntil > today
-    const snoozePromisedToday = bill.snoozedUntil === today
     if (snoozedThrough) continue
+    const settled = settledByBill.get(bill.id) ?? new Set<string>()
 
-    let periodKey: string | null = null
-    let daysUntil = 0
     // Occurrences before the bill was created never existed — a bill added
     // on the 20th with a due day of the 5th is not overdue on creation.
     const createdDay = bill.createdAt ? bill.createdAt.slice(0, 10) : null
     const dueDay = bill.dueDay ?? 1
-    // A due day past the month's end clamps to its last day (a 31st lands
-    // on Feb 28/29) — the same cut as the app's clampedDueDay.
-    const effective = Math.min(dueDay, clampedLast)
-    const dayKey = `${month}-${String(effective).padStart(2, "0")}`
-    const key = `${month}:${dueDay}`
-    if (!paid.includes(key) && (createdDay === null || dayKey >= createdDay)) {
+    const lead = bill.remindDaysBefore
+
+    let periodKey: string | null = null
+    let daysUntil = 0
+    for (const m of [monthShift(month, -1), month, monthShift(month, 1)]) {
+      // A due day past the month's end clamps to its last day (a 31st lands
+      // on Feb 28/29) — the same cut as the app's clampedDueDay.
+      const effective = Math.min(dueDay, daysInMonthOf(`${m}-01`))
+      const dayKey = `${m}-${String(effective).padStart(2, "0")}`
+      if (createdDay !== null && dayKey < createdDay) continue
+      if (settled.has(m)) continue
       const delta = diffDays(today, dayKey)
-      const scheduled =
-        delta === 0 ||
-        delta === bill.remindDaysBefore ||
-        delta === -bill.remindDaysBefore
-      if (scheduled || snoozePromisedToday) {
-        periodKey = key
+      if (delta <= lead) {
+        // Overdue (delta < 0, nags daily) or inside the lead window.
+        periodKey = `${m}:${dueDay}`
         daysUntil = delta
+        break
       }
+      // Unsettled but outside the window — later months are only further
+      // out, so nothing to remind about today.
+      break
     }
 
     const subs = subsByUser.get(bill.user_id) ?? []
@@ -158,38 +195,23 @@ Deno.serve(async (req) => {
           : `is due in ${daysUntil} day${daysUntil === 1 ? "" : "s"}`
     const taka = (bill.amount / 100).toLocaleString("en-US")
 
-    // One message per device: each carries that device's keys (for payload
-    // encryption) and secret, so its notification buttons act on their own
-    // authority.
+    // One message per device: each carries that device's keys for payload
+    // encryption. No notification actions — iOS doesn't render them, so the
+    // reminder is tap-to-open only: the drawer has the same choices.
     for (const sub of subs) {
       messages.push({
         endpoint: sub.endpoint,
         p256dh: sub.p256dh,
         auth: sub.auth,
-        secret: sub.secret,
         bill_id: bill.id,
         period_key: periodKey,
         notification: {
           title: `${bill.name} ${when}`,
-          body: `${taka} taka — pay it now or snooze until tomorrow.`,
+          body: `${taka} taka — tap to pay it or snooze.`,
           tag: `bill-${bill.id}-${periodKey}`,
           billId: bill.id,
           // Plain tap: the due drawer with the same choices.
           url: `/dashboard/bills?due=${bill.id}`,
-          // "Mark as paid" opens the prefilled quick-create; the user then
-          // creates the record or skips.
-          payUrl: `/dashboard/bills?add=expense&pay=${bill.id}`,
-          actions: [
-            { action: "paid", title: "Mark as paid" },
-            { action: "later", title: "Remind me tomorrow" },
-          ],
-          act: {
-            url: `${SUPABASE_URL}/functions/v1/bill-action`,
-            endpoint: sub.endpoint,
-            secret: sub.secret,
-            billId: bill.id,
-            periodKey,
-          },
         },
       })
     }
@@ -209,8 +231,15 @@ Deno.serve(async (req) => {
   return new Response(JSON.stringify({ dueBills, queued: messages.length }), {
     headers: { "content-type": "application/json" },
   })
-})
+}
 
 function monthOf(dayKey: string): string {
   return dayKey.slice(0, 7)
+}
+
+/** The month `delta` months away from `month` ('YYYY-MM'), year-safe. */
+function monthShift(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number)
+  const shifted = new Date(Date.UTC(y, m - 1 + delta, 1))
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useCallback } from "react"
+import { useCallback, useMemo } from "react"
 import { CalendarIcon, ClockIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -47,6 +47,7 @@ import {
   useRxQuery,
   type AccountDoc,
   type BillDoc,
+  type BillSettlementDoc,
   type NoteDoc,
   type TransactionDoc,
   type TransactionType,
@@ -98,10 +99,10 @@ function savedToastLabel(
   description: string
 ): string {
   const tail = description ? ` · ${description}` : ""
-  if (type === "income") return `Income saved — ${formatMoney(amount)}${tail}`
+  if (type === "income") return `Income saved: ${formatMoney(amount)}${tail}`
   if (type === "transfer")
-    return `Transfer saved — ${formatMoney(amount)}${tail}`
-  return `Expense saved — ${formatMoney(amount)}${tail}`
+    return `Transfer saved: ${formatMoney(amount)}${tail}`
+  return `Expense saved: ${formatMoney(amount)}${tail}`
 }
 
 /** Default description for a transfer's charge expense. */
@@ -356,6 +357,22 @@ function QuickEntryFields({
   const isMobile = useIsMobile()
   const editing = Boolean(editingTx)
 
+  // The bill's settled cycles: what billStatus reads to know which month is
+  // next (and therefore which cycle this payment settles).
+  const settlementsQuery = useRxQuery<BillSettlementDoc>(
+    useCallback(
+      (db) =>
+        bill
+          ? db.billSettlements.find({ selector: { billId: bill.id } })
+          : null,
+      [bill]
+    )
+  )
+  const settledMonths = useMemo(
+    () => new Set(settlementsQuery.data.map((s) => s.month)),
+    [settlementsQuery.data]
+  )
+
   const initial = React.useState(() =>
     initialFormState(
       initialType,
@@ -565,16 +582,15 @@ function QuickEntryFields({
           chargeLabel(tx, accounts)
         )
       }
-      // Paying a recurring bill: mark this period settled and celebrate.
-      let settledPeriod: { month: string; dueDay: number } | null = null
+      // Paying a recurring bill: mark this cycle settled and celebrate. The
+      // settlement row carries the transaction link, so the bills screen can
+      // show which payment settled which cycle.
+      let settledMonth: string | null = null
       if (bill) {
-        const status = billStatus(bill, dayKey(new Date()))
+        const status = billStatus(bill, dayKey(new Date()), settledMonths)
         if (status.next) {
-          settledPeriod = {
-            month: status.next.month,
-            dueDay: status.next.dueDay,
-          }
-          await settle(bill.id, settledPeriod.month, settledPeriod.dueDay)
+          settledMonth = status.next.month
+          await settle(bill.id, settledMonth, { transactionId: tx.id })
         }
       }
       // The khata row was handed over — clear it off the sheet. If this
@@ -585,7 +601,7 @@ function QuickEntryFields({
       entry.close()
       if (bill) {
         fireConfetti()
-        toast(`${bill.name} paid — ${formatMoney(amountValue)}`, {
+        toast(`${bill.name} paid: ${formatMoney(amountValue)}`, {
           action: {
             label: "Undo",
             onClick: async () => {
@@ -593,12 +609,8 @@ function QuickEntryFields({
                 // The charge goes first so the link never dangles.
                 if (createdFee) await remove(createdFee.id)
                 await remove(tx.id)
-                if (bill && settledPeriod) {
-                  await unsettle(
-                    bill.id,
-                    settledPeriod.month,
-                    settledPeriod.dueDay
-                  )
+                if (bill && settledMonth) {
+                  await unsettle(bill.id, settledMonth)
                 }
                 toast("Transaction removed")
               } catch (err) {
@@ -752,7 +764,7 @@ function QuickEntryFields({
               {accounts.find((a) => a.id === accountId)?.type === "person" ? (
                 <p className="text-xs text-muted-foreground">
                   Repayment from{" "}
-                  {accounts.find((a) => a.id === accountId)?.name} — counted as
+                  {accounts.find((a) => a.id === accountId)?.name}, counted as
                   money coming back, not income.
                 </p>
               ) : null}
@@ -766,8 +778,8 @@ function QuickEntryFields({
               "person" ? (
                 <p className="text-xs text-muted-foreground">
                   Lending to{" "}
-                  {accounts.find((a) => a.id === effectiveToAccountId)?.name} —
-                  it leaves your balance but is not spending.
+                  {accounts.find((a) => a.id === effectiveToAccountId)?.name}.
+                  It leaves your balance but is not spending.
                 </p>
               ) : null}
             </div>
@@ -976,20 +988,10 @@ function QuickEntryFields({
         </form>
       </ResponsiveDialogBody>
 
-      {/* Sticky save — submits the form via its id. Paying a bill adds an
-          explicit Skip: the prefilled entry can be dropped without recording
-          or settling anything. */}
+      {/* Sticky save — submits the form via its id. When paying a bill the
+          entry is prefilled; dropping it is the due drawer's Skip, not a
+          second one here. */}
       <ResponsiveDialogFooter className="flex-col gap-2 sm:flex-row">
-        {bill && !editing ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full text-muted-foreground sm:w-auto"
-            onClick={() => entry.close()}
-          >
-            Skip — don't record
-          </Button>
-        ) : null}
         <Button
           type="submit"
           form="quick-entry-form"

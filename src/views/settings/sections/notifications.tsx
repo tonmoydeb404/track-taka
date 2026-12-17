@@ -201,7 +201,7 @@ export function NotificationsSection() {
       <SettingsDetailHeader
         icon={BellRing}
         title="Notifications"
-        description="Bill reminders reach every device you enable — turn off the ones you no longer carry."
+        description="Bill reminders reach every device you enable. Turn off the ones you no longer carry."
       />
 
       {auth.isLoading ? (
@@ -211,7 +211,7 @@ export function NotificationsSection() {
       ) : !signedIn ? (
         <SettingsGroup
           title="Bill reminders"
-          note="Reminders are stored with your Track Taka account — one entry per device."
+          note="Reminders are stored with your Track Taka account, one entry per device."
         >
           <SettingsActionRow
             icon={<LogIn className="size-5" aria-hidden="true" />}
@@ -235,7 +235,7 @@ export function NotificationsSection() {
               <>
                 <SettingsRow
                   label="Push reminders"
-                  description="On iPhone, push works only in the installed app — add Track Taka to your Home Screen first."
+                  description="On iPhone, push works only in the installed app. Add Track Taka to your Home Screen first."
                 />
                 <SettingsActionRow
                   icon={<Download className="size-5" aria-hidden="true" />}
@@ -259,7 +259,7 @@ export function NotificationsSection() {
                   device.on
                     ? "This device receives bill reminders"
                     : permission === "denied"
-                      ? "Notifications are blocked for this site — allow them in the browser settings, then try again."
+                      ? "Notifications are blocked for this site. Allow them in the browser settings, then try again."
                       : "A daily ping at 9 in the morning when a bill is coming due"
                 }
                 chevron={false}
@@ -271,7 +271,7 @@ export function NotificationsSection() {
 
           <SettingsGroup
             title="Devices"
-            note="Rename a device to tell two similar ones apart. Removing one stops reminders there — your bills and data are untouched."
+            note="Rename a device to tell two similar ones apart. Removing one stops reminders there. Your bills and data are untouched."
           >
             {devices === null ? (
               <SettingsRow label="Devices" description="Loading…" />

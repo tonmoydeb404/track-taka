@@ -201,7 +201,7 @@ export function OnboardingDialog() {
                   Welcome to Track Taka
                 </ResponsiveDialogTitle>
                 <ResponsiveDialogDescription>
-                  Sign in first — everything after this stays in sync with your
+                  Sign in first. Everything after this stays in sync with your
                   account. Skippable, and changeable anytime in Settings.
                 </ResponsiveDialogDescription>
               </div>
@@ -210,7 +210,7 @@ export function OnboardingDialog() {
             <div className="flex flex-col gap-1.5 pt-1 text-left">
               <ResponsiveDialogTitle>Make it yours</ResponsiveDialogTitle>
               <ResponsiveDialogDescription>
-                Theme and week start — changeable anytime in Settings.
+                Theme and week start: changeable anytime in Settings.
               </ResponsiveDialogDescription>
             </div>
           ) : (
@@ -219,8 +219,8 @@ export function OnboardingDialog() {
                 Add your first account
               </ResponsiveDialogTitle>
               <ResponsiveDialogDescription>
-                Wallets, mobile money, bank — where your money lives. You can
-                add more accounts anytime.
+                Wallets, mobile money, bank. Where your money lives. You can add
+                more accounts anytime.
               </ResponsiveDialogDescription>
             </div>
           )}
@@ -239,7 +239,7 @@ export function OnboardingDialog() {
                     Connected as {auth.email ?? "your Google account"}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Your records sync to your account automatically — including
+                    Your records sync to your account automatically, including
                     everything you add offline.
                   </p>
                 </div>
@@ -374,8 +374,8 @@ export function OnboardingDialog() {
               </Button>
               {!isAuthConfigured ? (
                 <p className="text-xs text-muted-foreground">
-                  Cloud sync isn&rsquo;t set up in this build yet — you can skip
-                  this step.
+                  Cloud sync isn&rsquo;t set up in this build yet, so you can
+                  skip this step.
                 </p>
               ) : null}
             </>

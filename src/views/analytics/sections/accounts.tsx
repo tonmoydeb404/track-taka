@@ -109,7 +109,7 @@ export function AccountsTab() {
           <header className="border-b bg-muted/40 px-5 py-3">
             <h2 className="text-base font-semibold tracking-tight">People</h2>
             <p className="text-sm text-muted-foreground">
-              Money you lent and expect back — not counted above
+              Money you lent and expect back, not counted above
             </p>
           </header>
           <ul className="divide-y">
