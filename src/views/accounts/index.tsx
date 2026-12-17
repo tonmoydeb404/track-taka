@@ -314,7 +314,7 @@ export function AccountsPage() {
                     People
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    Money you lent and expect back — not spending
+                    Money you lent and expect back, not spending
                   </p>
                 </div>
                 <p

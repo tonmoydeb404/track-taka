@@ -210,7 +210,7 @@ export function BudgetSheet({
                 color="#0d9488"
               />
               <span className="text-base font-medium">
-                Whole month — all spending
+                Whole month: all spending
               </span>
             </div>
           )}

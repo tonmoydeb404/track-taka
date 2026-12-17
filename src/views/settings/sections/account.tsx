@@ -43,7 +43,7 @@ export function AccountSection() {
           title="Google account"
           note={
             isAuthConfigured
-              ? "Nothing leaves this device until you sign in. After signing in, your records sync automatically — including the ones you added while signed out."
+              ? "Nothing leaves this device until you sign in. After signing in, your records sync automatically, including the ones you added while signed out."
               : "Cloud sync isn't set up in this build yet."
           }
         >
@@ -60,7 +60,11 @@ export function AccountSection() {
           <SettingsGroup title="Account">
             <SettingsRow
               label={auth.name ?? auth.email ?? "Google account"}
-              description={auth.email ? `Signed in · ${auth.email}` : "Signed in with Google"}
+              description={
+                auth.email
+                  ? `Signed in · ${auth.email}`
+                  : "Signed in with Google"
+              }
             >
               <Avatar className="size-8">
                 {auth.avatarUrl ? (
@@ -93,7 +97,7 @@ export function AccountSection() {
             title="Sync"
             note={
               <>
-                Only your Google account can read these records — enforced by
+                Only your Google account can read these records, enforced by
                 row-level security on the server. Read the{" "}
                 <a
                   href="/privacy"

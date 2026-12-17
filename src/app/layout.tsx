@@ -32,7 +32,7 @@ const bengali = Noto_Sans_Bengali({
 
 export const metadata: Metadata = {
   title: {
-    default: "Track Taka — Personal Finance Tracker",
+    default: "Track Taka: Personal Finance Tracker",
     template: "%s · Track Taka",
   },
   description:

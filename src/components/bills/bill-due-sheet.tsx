@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useRef } from "react"
-import { HandCoins, SkipForward } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { CircleCheck, HandCoins, SkipForward } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -15,16 +15,16 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { useBillActions, useModalParam, useQuickEntryParams } from "@/hooks"
-import { useRxQuery, type BillDoc } from "@/lib/db"
+import { useRxQuery, type BillDoc, type BillSettlementDoc } from "@/lib/db"
 import { billStatus, dayKey, formatMoney, ordinal } from "@/lib/domain"
 
 /**
  * The drawer a bill reminder opens: what is due and how to deal with it.
  * Mounted once by the app shell, so a notification tap lands here from any
  * screen via ?due=<billId>. "Mark as paid" opens the prefilled quick-create
- * (create it, or skip); "Skip for this month" settles the cycle without
- * recording anything. The notification's own "Remind me tomorrow" button
- * never opens this drawer at all — it just snoozes.
+ * over this drawer — the drawer stays underneath and, once the entry is
+ * created and the cycle settles, flips to a payment-done state with a single
+ * Okay. "Skip for this month" settles the cycle without recording anything.
  *
  * When a push arrives while the app is open and visible, the service worker
  * skips the system notification and posts a message instead; this component
@@ -63,22 +63,74 @@ export function BillDueSheet() {
       [due.value]
     )
   )
+  const settlementsQuery = useRxQuery<BillSettlementDoc>(
+    useCallback(
+      (db) =>
+        due.value
+          ? db.billSettlements.find({ selector: { billId: due.value } })
+          : null,
+      [due.value]
+    )
+  )
   const bill = due.value ? (data[0] ?? null) : null
-  const status = bill ? billStatus(bill, dayKey(new Date())) : null
+  const status = bill
+    ? billStatus(
+        bill,
+        dayKey(new Date()),
+        new Set(settlementsQuery.data.map((s) => s.month))
+      )
+    : null
+
+  // The cycle this drawer is talking about, keyed to the drawer session so a
+  // reopen always starts fresh. It freezes while settled: paying (or the
+  // quick-create settling) moves `status.next` to the next month, but the
+  // drawer keeps talking about the cycle it opened for and flips to its
+  // payment-done state.
+  const [shownPeriod, setShownPeriod] = useState<{
+    session: number
+    billId: string
+    month: string
+  } | null>(null)
+  const openMonth =
+    bill && status?.next && !status.settled ? status.next.month : null
+  // Render-phase bookkeeping: one cycle per drawer session (adjusting state
+  // during render is the React-sanctioned derived-state pattern).
+  let effectiveShown = shownPeriod
+  if (shownPeriod?.session !== due.session) {
+    // New drawer session: forget the previous cycle until the data names one.
+    effectiveShown = null
+    if (bill && openMonth) {
+      setShownPeriod({
+        session: due.session,
+        billId: bill.id,
+        month: openMonth,
+      })
+    }
+  }
+  const paid =
+    bill !== null &&
+    effectiveShown !== null &&
+    effectiveShown.billId === bill.id &&
+    settlementsQuery.data.some(
+      (s) => s.billId === bill.id && s.month === effectiveShown.month
+    )
 
   const markAsPaid = () => {
     if (!bill) return
-    due.close()
+    // The drawer stays open underneath; the quick-create runs on top. Once
+    // it settles the cycle, the drawer flips to its payment-done state.
     quickEntry.openAdd("expense", { set: { pay: bill.id } })
   }
 
   /** Skip: settles the cycle without recording an expense. */
   const skipForThisMonth = async () => {
     if (!bill || !status?.next) return
+    // Close first — settling would flip the drawer into its payment-done
+    // state, and a skip deserves a toast, not a celebration.
+    due.close()
     try {
-      await billActions.settle(bill.id, status.next.month, status.next.dueDay)
-      toast("Skipped — no expense recorded for this cycle")
-      due.close()
+      await billActions.settle(bill.id, status.next.month, { skipped: true })
+      toast("Skipped. No expense recorded for this cycle")
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not skip")
     }
@@ -116,11 +168,30 @@ export function BillDueSheet() {
               ? "Loading…"
               : missing
                 ? "This bill no longer exists."
-                : stateLine}
+                : paid
+                  ? "Payment recorded"
+                  : stateLine}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
-        {bill ? (
+        {bill && paid ? (
+          <ResponsiveDialogBody>
+            <div className="flex items-center gap-3 py-1">
+              <CircleCheck
+                aria-hidden="true"
+                className="size-9 shrink-0 text-primary"
+                strokeWidth={1.75}
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Your payment is done 🎉</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {formatMoney(bill.amount)} settled. Reminders stay quiet until
+                  this cycle is over.
+                </p>
+              </div>
+            </div>
+          </ResponsiveDialogBody>
+        ) : bill ? (
           <ResponsiveDialogBody>
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-sm text-muted-foreground">
@@ -131,30 +202,41 @@ export function BillDueSheet() {
               </span>
             </div>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Paying prefills the amount and category — pick the account there,
+              Paying prefills the amount and category. Pick the account there,
               and this cycle is marked settled.
             </p>
           </ResponsiveDialogBody>
         ) : null}
 
         <ResponsiveDialogFooter className="flex-col gap-2 sm:flex-col">
-          <Button
-            className="h-12 w-full rounded-xl text-base font-semibold"
-            onClick={markAsPaid}
-            disabled={!bill}
-          >
-            <HandCoins aria-hidden="true" />
-            Mark as paid
-          </Button>
-          <Button
-            variant="ghost"
-            className="w-full text-muted-foreground"
-            onClick={() => void skipForThisMonth()}
-            disabled={!bill || !status?.next}
-          >
-            <SkipForward aria-hidden="true" />
-            Skip for this month
-          </Button>
+          {bill && paid ? (
+            <Button
+              className="h-12 w-full rounded-xl text-base font-semibold"
+              onClick={() => due.close()}
+            >
+              Okay
+            </Button>
+          ) : (
+            <>
+              <Button
+                className="h-12 w-full rounded-xl text-base font-semibold"
+                onClick={markAsPaid}
+                disabled={!bill}
+              >
+                <HandCoins aria-hidden="true" />
+                Mark as paid
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-full text-muted-foreground"
+                onClick={() => void skipForThisMonth()}
+                disabled={!bill || !status?.next}
+              >
+                <SkipForward aria-hidden="true" />
+                Skip for this month
+              </Button>
+            </>
+          )}
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>
     </ResponsiveDialog>

@@ -12,6 +12,7 @@ import { lastWriteWins } from "./conflict"
 import {
   accountSchema,
   billSchema,
+  billSettlementSchema,
   budgetSchema,
   noteSchema,
   settingsSchema,
@@ -22,6 +23,7 @@ import {
   SETTINGS_ID,
   type AccountDoc,
   type BillDoc,
+  type BillSettlementDoc,
   type BudgetDoc,
   type NoteDoc,
   type SettingsDoc,
@@ -33,6 +35,7 @@ export type AppCollections = {
   transactions: RxCollection<TransactionDoc>
   budgets: RxCollection<BudgetDoc>
   bills: RxCollection<BillDoc>
+  billSettlements: RxCollection<BillSettlementDoc>
   notes: RxCollection<NoteDoc>
   settings: RxCollection<SettingsDoc>
 }
@@ -131,7 +134,22 @@ async function create(): Promise<AppDatabase> {
           const { dueDays, ...rest } = doc
           return { ...rest, dueDay: dueDays[0] ?? 1 }
         },
+        // v1 → v2: settlement moved out of the bill into the bill_settlements
+        // collection (one row per settled cycle). The stored period keys are
+        // dropped here: the cloud never received any (bill updates could not
+        // sync while the array existed), so only test settlements on one
+        // device are affected and re-marking is one tap. Mirrored server
+        // side by the bill_settlements migration.
+        2: (doc: { paidPeriods: string[] } & Omit<BillDoc, "paidPeriods">) => {
+          const { paidPeriods, ...rest } = doc
+          void paidPeriods
+          return rest
+        },
       },
+    },
+    billSettlements: {
+      schema: billSettlementSchema,
+      conflictHandler: lastWriteWins<BillSettlementDoc>(),
     },
     settings: {
       schema: settingsSchema,

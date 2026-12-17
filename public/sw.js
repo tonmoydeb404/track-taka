@@ -472,19 +472,11 @@ function stripSearch(request) {
 //
 //   {
 //     title, body, tag,
-//     url: "/dashboard/bills?due=<billId>",       // plain tap: due drawer
-//     payUrl: "/dashboard/bills?add=expense&pay=<billId>", // "Mark as paid"
-//     actions: [{ action: "paid", title: "Mark as paid" },
-//               { action: "later", title: "Remind me tomorrow" }],
-//     act: {                                      // headless snooze
-//       url: "<functions>/bill-action",
-//       endpoint, secret, billId, periodKey
-//     }
+//     url: "/dashboard/bills?due=<billId>"   // plain tap: due drawer
 //   }
 //
-// "Remind me tomorrow" snoozes headlessly — the POST marks the snooze and
-// the notification just clears. "Mark as paid" and a plain tap open the
-// app: the prefilled quick-create, or the due drawer with the same choices.
+// No notification actions — iOS doesn't render them, so the reminder is
+// tap-to-open only: the due drawer carries the pay/skip choices.
 
 self.addEventListener("push", (event) => {
   let data = {}
@@ -523,7 +515,6 @@ self.addEventListener("push", (event) => {
         // unsupported (iOS, Firefox).
         requireInteraction: true,
         data,
-        actions: data.actions || [],
       })
     })()
   )
@@ -532,31 +523,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()
   const data = event.notification.data || {}
-  const act = data.act || {}
-  const action = event.action
-
-  if (action === "later" && act.url) {
-    // Headless snooze: quiet through tomorrow, then the schedule resumes.
-    event.waitUntil(
-      fetch(act.url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          endpoint: act.endpoint,
-          secret: act.secret,
-          billId: act.billId,
-          periodKey: act.periodKey,
-          action: "snooze",
-        }),
-      }).catch(() => {})
-    )
-    return
-  }
-
-  const target =
-    action === "paid" && data.payUrl
-      ? data.payUrl
-      : data.url || "/dashboard/bills"
+  const target = data.url || "/dashboard/bills"
   event.waitUntil(
     (async () => {
       const clientList = await self.clients.matchAll({

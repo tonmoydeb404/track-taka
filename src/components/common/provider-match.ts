@@ -119,4 +119,3 @@ export function providerAccountType(provider: Provider): AccountType {
   if (provider.id === "visa") return "card"
   return "mobile"
 }
-

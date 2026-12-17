@@ -40,7 +40,7 @@ export function IconsPage() {
               Account logos
             </h1>
             <p className="mt-4 max-w-[680px] title-2 text-pretty text-muted-foreground">
-              Every official provider mark bundled with the app —{" "}
+              Every official provider mark bundled with the app:{" "}
               {providers.length} brands. Accounts pick these in the logo picker,
               and an account whose name matches a brand shows its mark
               automatically. To add one: drop the file in{" "}

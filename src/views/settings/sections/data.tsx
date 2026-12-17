@@ -94,7 +94,7 @@ export function DataSection() {
       <SettingsDetailHeader
         icon={Database}
         title="Data"
-        description="Your records live on this device — signing in mirrors them to the cloud."
+        description="Your records live on this device. Signing in mirrors them to the cloud."
       />
 
       <div className="flex flex-col gap-6">

@@ -92,7 +92,7 @@ export function DayOfMonthPicker({
       </div>
       {day > 28 ? (
         <p className="mt-3 text-xs text-muted-foreground">
-          Short months use their last day — the {ordinal(day)} lands on
+          Short months use their last day: the {ordinal(day)} lands on
           February&apos;s 28th (29th in a leap year).
         </p>
       ) : null}

@@ -143,7 +143,7 @@ export function TransferDialog({
           <ResponsiveDialogTitle>New transfer</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
             {lending
-              ? `${toAccount?.name} will owe you this amount — it is not spending.`
+              ? `${toAccount?.name} will owe you this amount. It is not spending.`
               : "Move money between your own accounts."}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
@@ -242,8 +242,8 @@ export function TransferDialog({
 
           <p className="rounded-lg border border-dashed px-3 py-2 text-xs leading-relaxed text-muted-foreground">
             {lending
-              ? "Money to a person is a receivable: your balance drops and what they owe you rises on their card. A repayment is a transfer back — neither counts as spending or income."
-              : "Transfers move money between your accounts — they never count as income or spending."}
+              ? "Money to a person is a receivable: your balance drops and what they owe you rises on their card. A repayment is a transfer back; neither counts as spending or income."
+              : "Transfers move money between your accounts. They never count as income or spending."}
           </p>
         </ResponsiveDialogBody>
 

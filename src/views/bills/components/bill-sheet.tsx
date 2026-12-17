@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { Trash2 } from "lucide-react"
 
 import { ExpressionHint } from "@/components/common/expression-hint"
@@ -20,9 +20,17 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { useBills, useMoneyInput, useNoteSuggestions } from "@/hooks"
-import type { BillDoc } from "@/lib/db"
+import {
+  useRxQuery,
+  type BillDoc,
+  type BillSettlementDoc,
+  type TransactionDoc,
+} from "@/lib/db"
 import {
   EXPENSE_CATEGORIES,
+  formatDate,
+  formatMoney,
+  monthLabel,
   ordinal,
   paisaToTaka,
   parseMoneyInput,
@@ -254,7 +262,7 @@ export function BillSheet({
             <DayOfMonthPicker day={dueDay} onChange={setDueDay} />
             {dueDay > 28 ? (
               <p className="text-xs text-muted-foreground">
-                Short months use their last day — the {ordinal(dueDay)} lands on
+                Short months use their last day: the {ordinal(dueDay)} lands on
                 February&apos;s 28th (29th in a leap year).
               </p>
             ) : null}
@@ -290,6 +298,8 @@ export function BillSheet({
               Daily from then until it is paid or you snooze it.
             </p>
           </div>
+
+          {editing ? <BillPaymentHistory bill={editing} /> : null}
 
           {editing ? (
             <div className="flex flex-col gap-2">
@@ -330,5 +340,81 @@ export function BillSheet({
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
+  )
+}
+
+/**
+ * The bill's settled cycles, newest first, with the payment transaction that
+ * settled each one. The settlement row is the link: its `transactionId`
+ * points at the payment; skip rows have none and show as such.
+ */
+function BillPaymentHistory({ bill }: { bill: BillDoc }) {
+  const settlementsQuery = useRxQuery<BillSettlementDoc>(
+    useCallback(
+      (db) =>
+        db.billSettlements.find({
+          selector: { billId: bill.id },
+          sort: [{ month: "desc" }],
+        }),
+      [bill.id]
+    )
+  )
+  const transactionIds = useMemo(
+    () =>
+      settlementsQuery.data
+        .map((s) => s.transactionId)
+        .filter((id): id is string => id !== null),
+    [settlementsQuery.data]
+  )
+  const transactionsQuery = useRxQuery<TransactionDoc>(
+    useCallback(
+      (db) =>
+        transactionIds.length > 0
+          ? db.transactions.find({ selector: { id: { $in: transactionIds } } })
+          : null,
+      [transactionIds]
+    )
+  )
+  const paymentByTxId = useMemo(() => {
+    const map = new Map<string, TransactionDoc>()
+    for (const tx of transactionsQuery.data) map.set(tx.id, tx)
+    return map
+  }, [transactionsQuery.data])
+
+  const rows = settlementsQuery.data
+  if (rows.length === 0) return null
+
+  return (
+    <div className="flex flex-col gap-1.5 border-t pt-4">
+      <p className="text-xs font-medium text-muted-foreground">
+        Payment history
+      </p>
+      <ul className="divide-y rounded-xl border">
+        {rows.map((settlement) => {
+          const tx = settlement.transactionId
+            ? paymentByTxId.get(settlement.transactionId)
+            : undefined
+          return (
+            <li
+              key={settlement.id}
+              className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+            >
+              <span className="font-medium">
+                {monthLabel(settlement.month)}
+              </span>
+              {tx ? (
+                <span className="tnum text-muted-foreground">
+                  Paid {formatMoney(tx.amount)} · {formatDate(tx.date)}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">
+                  {settlement.skipped ? "Skipped" : "Settled"}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }

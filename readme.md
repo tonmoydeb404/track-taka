@@ -25,8 +25,9 @@ cron, queues, web push) · Zustand (UI state) · Recharts · Vitest.
   transfer charges recorded as linked fee expenses, khata/description
   suggestions while you type (keyboard-aware chip bar on mobile).
 - **Recurring bills + push reminders** — monthly bills on one or more due
-  days, daily reminder at 09:00 BST starting your chosen lead (0–7 days)
-  plus one ping the same lead after the due date. Delivered through
+  days, daily reminders at 09:00 BST starting your chosen lead (0 to 7 days)
+  and continuing every day — overdue included — until the bill is paid or
+  snoozed. Delivered through
   Supabase Queues (pgmq) → Web Push (VAPID, `@negrel/webpush`), multi-device,
   with notification buttons ("Mark as paid", "Remind me tomorrow") that work
   headlessly. A welcome push confirms the first enable.

@@ -29,8 +29,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter()
 
   // The service worker hands URLs over when it cannot navigate an already
-  // open window itself (a bill notification's "Mark as paid" lands here and
-  // opens the same quick-create dialog as the in-app buttons).
+  // open window itself (a bill reminder's tap lands here and the router
+  // opens the due drawer).
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.serviceWorker) return
     const onMessage = (event: MessageEvent) => {

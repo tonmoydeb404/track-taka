@@ -2,14 +2,15 @@
 // all agree on what "due", "in the reminder window" and "this period" mean.
 // Bangladesh time has no DST and the cron runs 09:00 BST / 03:00 UTC, so a
 // plain UTC date is the same calendar day there at send time.
+//
+// Settlement is one row per cycle in the bill_settlements collection; these
+// functions take the settled months of one bill as a plain set.
 
 import type { BillDoc } from "../db/types"
 import { dayKey, daysInMonth, monthKey, type MonthKey } from "./dates"
 
-/** Settled-period key: one per (month, due day). */
-export function billPeriodKey(month: MonthKey, dueDay: number): string {
-  return `${month}:${dueDay}`
-}
+/** The months of one bill whose cycles are settled ('YYYY-MM'). */
+export type SettledMonths = Set<string>
 
 export function parseBillPeriodKey(key: string): {
   month: MonthKey
@@ -29,8 +30,8 @@ export function billDueDayKey(month: MonthKey, dueDay: number): string {
   return `${month}-${String(clampedDueDay(month, dueDay)).padStart(2, "0")}`
 }
 
-export function isPeriodPaid(bill: BillDoc, month: MonthKey, dueDay: number) {
-  return bill.paidPeriods.includes(billPeriodKey(month, dueDay))
+export function isPeriodPaid(settled: SettledMonths, month: MonthKey): boolean {
+  return settled.has(month)
 }
 
 export type BillOccurrence = {
@@ -52,7 +53,8 @@ export type BillOccurrence = {
  */
 export function billOccurrences(
   bill: BillDoc,
-  months: MonthKey[]
+  months: MonthKey[],
+  settled: SettledMonths
 ): BillOccurrence[] {
   const createdDay = bill.createdAt ? dayKey(new Date(bill.createdAt)) : null
   const out: BillOccurrence[] = []
@@ -66,7 +68,7 @@ export function billOccurrences(
       month,
       dueDay,
       effectiveDay,
-      settled: isPeriodPaid(bill, month, dueDay),
+      settled: isPeriodPaid(settled, month),
     })
   }
   return out.sort((a, b) => a.dayKey.localeCompare(b.dayKey))
@@ -85,22 +87,26 @@ export type BillStatus = {
 
 /**
  * Where a bill stands relative to `todayKey` ('YYYY-MM-DD'). Looks across
- * `month` and the following one so an end-of-month bill always has a "next".
+ * the previous month, `month` and the following one so an end-of-month bill
+ * always has a "next" and an unsettled cycle keeps nagging across a month
+ * rollover.
  *
- * Reminders are sparse by design: the lead day (3 days before), the due day,
- * and the lead day AFTER the due date ("is 3 days overdue") — never a daily
- * nag. `snoozedUntil` suppresses a scheduled ping; "remind me tomorrow" is
- * the exception and still fires on the snoozed day.
+ * Reminders nag daily from `remindDaysBefore` days before the due date,
+ * through the due date itself, and onward every day while the cycle stays
+ * unsettled — paying it (or skipping) is the only silence.
+ * `snoozedUntil` suppresses the ping while it is in the future; "remind me
+ * tomorrow" still fires on the promised day.
  */
 export function billStatus(
   bill: BillDoc,
   todayKey: string,
+  settled: SettledMonths,
   remindDaysBeforeOverride?: number
 ): BillStatus {
   const today = new Date(`${todayKey}T12:00:00`)
   const thisMonth = monthKey(today)
-  const months = [thisMonth, nextMonthKey(thisMonth)]
-  const occurrences = billOccurrences(bill, months)
+  const months = [prevMonthKey(thisMonth), thisMonth, nextMonthKey(thisMonth)]
+  const occurrences = billOccurrences(bill, months, settled)
   const snoozedThrough =
     bill.snoozedUntil !== null && bill.snoozedUntil > todayKey
   const snoozePromisedToday = bill.snoozedUntil === todayKey
@@ -109,14 +115,13 @@ export function billStatus(
   const overdue = occurrences.find((o) => o.dayKey < todayKey && !o.settled)
   if (overdue) {
     const daysUntil = diffDays(todayKey, overdue.dayKey)
-    const lead = remindDaysBeforeOverride ?? bill.remindDaysBefore
     return {
       next: overdue,
       daysUntil,
       settled: false,
       state: "overdue",
-      isReminderDay:
-        !snoozedThrough && (snoozePromisedToday || daysUntil === -lead),
+      // Every overdue day nags until the period is paid or snoozed.
+      isReminderDay: !snoozedThrough,
     }
   }
 
@@ -140,9 +145,9 @@ export function billStatus(
     daysUntil,
     settled: false,
     state: daysUntil === 0 ? "due" : "upcoming",
+    // Daily through the lead window up to and including the due day.
     isReminderDay:
-      !snoozedThrough &&
-      (snoozePromisedToday || daysUntil === 0 || daysUntil === lead),
+      !snoozedThrough && (snoozePromisedToday || daysUntil <= lead),
   }
 }
 
@@ -160,9 +165,18 @@ function nextMonthKey(month: MonthKey): MonthKey {
   return monthKey(new Date(y, m, 1))
 }
 
+function prevMonthKey(month: MonthKey): MonthKey {
+  const [y, m] = month.split("-").map(Number)
+  return monthKey(new Date(y, m - 2, 1))
+}
+
 /** True when the bill should nag today — the cron's whole decision. */
-export function shouldRemindToday(bill: BillDoc, todayKey: string): boolean {
+export function shouldRemindToday(
+  bill: BillDoc,
+  todayKey: string,
+  settled: SettledMonths
+): boolean {
   if (!bill.active) return false
-  const status = billStatus(bill, todayKey)
+  const status = billStatus(bill, todayKey, settled)
   return !status.settled && status.isReminderDay
 }

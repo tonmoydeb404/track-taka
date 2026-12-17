@@ -195,27 +195,37 @@ Deno.serve(async (req) => {
   const billIds = [...new Set(alive.map((m) => m.message.bill_id))]
   const { data: billRows } = await admin
     .from("bills")
-    .select("id, paidPeriods, snoozedUntil, active")
+    .select("id, snoozedUntil, active")
     .in("id", billIds)
   const billById = new Map(
     (billRows ?? []).map((b) => [
       b.id,
       {
-        paidPeriods: (b.paidPeriods as string[]) ?? [],
         snoozedUntil: b.snoozedUntil as string | null,
         active: b.active as boolean,
       },
     ])
+  )
+  // The settlements of those bills: a queued push for a cycle that got
+  // settled meanwhile must not fire.
+  const { data: settlementRows } = await admin
+    .from("bill_settlements")
+    .select("billId, month")
+    .in("billId", billIds)
+  const settledCycles = new Set(
+    (settlementRows ?? []).map((s) => `${s.billId}|${s.month}`)
   )
 
   const skippedIds: number[] = []
   const deliverable: QueueMessage[] = []
   for (const msg of alive) {
     const bill = billById.get(msg.message.bill_id)
+    // The queue's period key is 'YYYY-MM:DD'; settlement is per month.
+    const month = msg.message.period_key.split(":")[0]
     const stale =
       !bill ||
       !bill.active ||
-      bill.paidPeriods.includes(msg.message.period_key) ||
+      settledCycles.has(`${msg.message.bill_id}|${month}`) ||
       (bill.snoozedUntil !== null && bill.snoozedUntil > today)
     if (stale) skippedIds.push(msg.msg_id)
     else deliverable.push(msg)

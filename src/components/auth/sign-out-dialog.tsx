@@ -53,7 +53,7 @@ function SignOutDialogContent({ onClose }: { onClose: () => void }) {
     if (!client) return
     try {
       await client.auth.signOut()
-      toast.success("Signed out — your records stay on this device")
+      toast.success("Signed out. Your records stay on this device")
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Couldn't sign out right now"
@@ -111,7 +111,7 @@ function SignOutDialogContent({ onClose }: { onClose: () => void }) {
           {busy ? "Deleting…" : "Delete & log out"}
         </Button>
         <p className="text-xs text-muted-foreground">
-          Delete wipes this device&rsquo;s copy — nothing else. Sign back in any
+          Delete wipes this device&rsquo;s copy. Nothing else. Sign back in any
           time to pull everything down from the cloud again.
         </p>
       </ResponsiveDialogBody>
